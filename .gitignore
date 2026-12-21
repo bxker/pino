@@ -1,0 +1,9 @@
+# Household data never belongs in this repo.
+/data/
+db.json
+vapid.json
+push.json
+*backup*.json
+*import*.json
+.env
+.DS_Store

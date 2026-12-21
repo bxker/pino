@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # Keep this tag identical to the Dockerfile's.
+      - name: Tests, in the image the app runs on
+        run: docker run --rm --user node -v "$PWD/app:/src:ro" -w /src node:24.24.0-alpine3.25 node --test
+      - name: The image builds, starts and leaves the tests out
+        run: |
+          docker build -t pino:ci .
+          docker run -d --name pino --read-only --cap-drop ALL --tmpfs /data:uid=1000 -p 8080:8080 pino:ci
+          for i in $(seq 20); do curl -fsS localhost:8080/healthz && break; sleep 1; done
+          curl -fsS localhost:8080/ | grep -q '<title>Pino</title>'
+          ! docker exec pino sh -c 'ls /app | grep test'
+
+  # Every change to the app on main is a release: ghcr.io/bxker/pino:1.0.<run number>.
+  publish:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          VERSION: 1.0.${{ github.run_number }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$VERSION" \
+            -t "$IMAGE:$VERSION" .
+          docker push "$IMAGE:$VERSION"
+          echo "Published \`$IMAGE:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
