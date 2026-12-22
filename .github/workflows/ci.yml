@@ -20,16 +20,30 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      # Keep this tag identical to the Dockerfile's.
-      - name: Tests, in the image the app runs on
-        run: docker run --rm --user node -v "$PWD/app:/src:ro" -w /src node:24.24.0-alpine3.25 node --test
-      - name: The image builds, starts and leaves the tests out
+      # Keep this Go version identical to the Dockerfile's.
+      - name: Go tests
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src -e GOFLAGS=-buildvcs=false golang:1.27.5 sh -c '
+            test -z "$(gofmt -l .)" && go vet . && go test -race -count=1 .'
+      - name: The browser code parses
+        run: for f in app/*.js; do node --check "$f"; done
+      # Run the way the cluster runs it: read-only, no capabilities, not root.
+      - name: The image starts, and keeps data over a restart
         run: |
           docker build -t pino:ci .
-          docker run -d --name pino --read-only --cap-drop ALL --tmpfs /data:uid=1000 -p 8080:8080 pino:ci
-          for i in $(seq 20); do curl -fsS localhost:8080/healthz && break; sleep 1; done
+          docker run -d --name pino --read-only --cap-drop ALL -v pino-ci:/data -e TZ=Europe/London -p 8080:8080 pino:ci
+          up() { curl -fsS --retry 15 --retry-delay 1 --retry-all-errors localhost:8080/healthz; }
+          up
           curl -fsS localhost:8080/ | grep -q '<title>Pino</title>'
-          ! docker exec pino sh -c 'ls /app | grep test'
+          curl -fsS -X PUT -H 'X-Eavesfold: 1' -H 'Content-Type: application/json' -d '{"x":1}' 'localhost:8080/api/db/doc?path=items/a'
+          docker stop pino
+          test "$(docker inspect -f '{{.State.ExitCode}}' pino)" = 0
+          docker start pino
+          up
+          test "$(curl -fsS localhost:8080/api/db/all)" = '{"docs":{"items/a":{"x":1}}}'
+      - name: Logs, if something failed
+        if: failure()
+        run: docker logs pino
 
   # Every change to the app on main is a release: ghcr.io/bxker/pino:1.0.<run number>.
   publish:
