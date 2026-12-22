@@ -97,7 +97,17 @@ Versions follow [semantic versioning](https://semver.org), worked out from the c
 | `docs: …`, `ci: …`, `test: …`, `style: …`, `chore: …` | none |
 
 Pull requests fail if a commit or the title has none of these, and show what they would release.
-Up to 1.0.6 the last number was the workflow's run number, so there are gaps.
+
+Versions up to 1.0.6 came before this. Their last number was the workflow's run number, so it says
+nothing about the size of a change, there are gaps, and they have no tag or GitHub release:
+
+| Version | What it brought |
+| --- | --- |
+| 1.0.2 | The app in its own repo and image |
+| 1.0.4 | The server rewritten in Go ([#1](https://github.com/bxker/pino/pull/1)) |
+| 1.0.6 | Accounts, households and invites ([#2](https://github.com/bxker/pino/pull/2)) |
+
+Later versions are on the [releases page](https://github.com/bxker/pino/releases).
 
 ## Roadmap
 
