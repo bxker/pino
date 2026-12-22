@@ -30,3 +30,8 @@ make lint    # golangci-lint 2
 Commits and pull request titles start with a type, such as `feat: ` or `fix: `, because the next
 version number comes from them. The [README](README.md#releases) lists the types. CI shows which
 version a pull request would release.
+
+## License
+
+What you contribute is under the same license as Pino, AGPL-3.0-or-later. You keep your copyright,
+and by sending it you confirm that you may share it.

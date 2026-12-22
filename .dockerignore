@@ -3,4 +3,5 @@
 !internal
 !web
 !go.mod
+!LICENSE
 **/*_test.go

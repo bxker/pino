@@ -124,3 +124,12 @@ Later versions are on the [releases page](https://github.com/bxker/pino/releases
 5. Key rotation when someone leaves, offline use, then more features
 
 An outside review of the encryption comes before anyone should rely on it on the open internet.
+
+## License
+
+Pino is free software under the [GNU Affero General Public License](LICENSE), version 3 or later
+(AGPL-3.0-or-later). You may use, change and share it. If you change it and let others use your
+version, also over a network, you have to offer them its source under the same license.
+
+`web/app/argon2.umd.min.js` is from hash-wasm, under the
+[MIT license](web/app/hash-wasm.LICENSE.txt).
