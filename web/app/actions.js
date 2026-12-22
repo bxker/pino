@@ -72,11 +72,11 @@ function act(a, el) {
   case 'search': openSearch(); break;
   case 'edit-rec': { const r = R.get(id); if (r) ({ project: sheetProject, trip: sheetTrip }[r.type] || (() => {}))(id); break; }
   case 'claim': ACCOUNT.claim(id).then(() => { resolveMe(); logAct('claimed', { id: 'home', type: 'home', title: pName(id) }); toast('Hi ' + pName(id) + '! Your changes are now credited to you.'); render(); }, e => toast(e.message)); break;
-  case 'push-on': EF_PUSH.on(); break;
-  case 'push-off': EF_PUSH.off(); break;
-  case 'push-test': EF_PUSH.test(); break;
-  case 'push-pref': EF_PUSH.pref(id); break;
-  case 'push-refresh': EF_PUSH.refresh(); break;
+  case 'push-on': VESTA_PUSH.on(); break;
+  case 'push-off': VESTA_PUSH.off(); break;
+  case 'push-test': VESTA_PUSH.test(); break;
+  case 'push-pref': VESTA_PUSH.pref(id); break;
+  case 'push-refresh': VESTA_PUSH.refresh(); break;
   /* capture */
   case 'cap-kind': { U.cap.kind = id; const inp = el.closest('form').querySelector('input'); capPreview(inp); inp.focus(); break; }
   /* calendar */
@@ -181,8 +181,8 @@ function act(a, el) {
   /* family */
   case 'pcolor': { const h = JSON.parse(JSON.stringify(HOME)); h.people[+el.dataset.i].c = +el.dataset.c; saveHome(h); break; }
   case 'add-person': { const h = JSON.parse(JSON.stringify(HOME)); if (h.people.length >= 6) break; h.people.push({ id: uid('p'), name: 'New person', c: h.people.length % 5 }); saveHome(h, 'edited'); break; }
-  case 'backup-json': saveFile('pino-backup-' + today() + '.json', JSON.stringify({ exportedAt: new Date().toISOString(), home: HOME, items: [...R.values()] }, null, 1), 'application/json'); break;
-  case 'backup-csv': { const cols = { task: ['title', 'due', 'time', 'every', 'unit', 'who', 'done', 'project', 'notes'], goal: ['title', 'category', 'priority', 'who', 'status', 'start', 'due', 'cadence', 'target', 'progress', 'notes'], bill: ['title', 'amount', 'due', 'repeat', 'autopay', 'who', 'notes'] }[id]; const rows = of(id).map(r => cols.map(c => csvCell(c === 'amount' ? (r.amount || 0) / 100 : c === 'project' ? (R.get(r.project) || {}).title : r[c])).join(',')); saveFile(`pino-${id}s-${today()}.csv`, [cols.join(','), ...rows].join('\r\n'), 'text/csv'); break; }
+  case 'backup-json': saveFile('vesta-backup-' + today() + '.json', JSON.stringify({ exportedAt: new Date().toISOString(), home: HOME, items: [...R.values()] }, null, 1), 'application/json'); break;
+  case 'backup-csv': { const cols = { task: ['title', 'due', 'time', 'every', 'unit', 'who', 'done', 'project', 'notes'], goal: ['title', 'category', 'priority', 'who', 'status', 'start', 'due', 'cadence', 'target', 'progress', 'notes'], bill: ['title', 'amount', 'due', 'repeat', 'autopay', 'who', 'notes'] }[id]; const rows = of(id).map(r => cols.map(c => csvCell(c === 'amount' ? (r.amount || 0) / 100 : c === 'project' ? (R.get(r.project) || {}).title : r[c])).join(',')); saveFile(`vesta-${id}s-${today()}.csv`, [cols.join(','), ...rows].join('\r\n'), 'text/csv'); break; }
  }
 }
 function freeNight() { const base = U.mealWeek || startOfWeek(today()); return Array.from({ length: 7 }, (_, i) => addDays(base, i)).filter(d => d >= today() || base > today()).find(d => !of('meal').some(m => m.date === d)); }
@@ -248,7 +248,7 @@ document.addEventListener('submit', e => {
   case 'project': { if (!v('title')) return; const b = base('pj', { type: 'project', expenses: [], quotes: [], photos: [], notes: '', links: readLinks(f) }); const r = put({ ...b, title: v('title'), status: v('status'), area: v('area'), start: v('start'), due: v('due'), budget: parseMoney(v('budget')), who: readWho(f) }); closeSheet(); if (!s.id) go('projects', r.id); return; }
   case 'trip': { if (!v('title')) return; let st = v('start'), en = v('end'); if (st && en && en < st) [st, en] = [en, st]; const b = base('tr', { type: 'trip', links: [], notes: '' }); const r = put({ ...b, title: v('title'), start: st, end: en || st, where: v('where'), who: readWho(f) }); closeSheet(); if (!s.id) go('trips', r.id); return; }
   case 'import': { const p = U.imp; if (!p) return; const who = readWho(f), src = v('source') || 'Imported'; let n = 0; for (const x of p.events) { const id = 'ics_' + hash((x.uid || x.title + x.date) + '|' + src); const prev = R.get(id); put({ ...(prev || {}), id, type: 'event', title: x.title, date: x.date, start: x.start || '', end: x.end || '', repeat: x.repeat || '', until: x.until || '', where: x.where || '', who: prev ? prev.who : who, notes: prev ? prev.notes : '', links: prev ? prev.links : [], source: src }, false); n++; } logAct('imported', { id: 'cal', type: 'event', title: src }, n + ' events'); closeSheet(); toast('Imported ' + n + ' events from ' + src); return; }
-  case 'export': { const o = { tasks: f.tasks.checked, bills: f.bills.checked, routines: f.routines.checked, goals: f.goals.checked, habits: f.habits.checked, daily: f.daily.checked, ev: v('ev') }; const h = JSON.parse(JSON.stringify(HOME)); h.exportOpts = o; if (JSON.stringify(HOME.exportOpts) !== JSON.stringify(o)) saveHome(h); saveFile('pino-home.ics', buildIcs(o), 'text/calendar'); return; }
+  case 'export': { const o = { tasks: f.tasks.checked, bills: f.bills.checked, routines: f.routines.checked, goals: f.goals.checked, habits: f.habits.checked, daily: f.daily.checked, ev: v('ev') }; const h = JSON.parse(JSON.stringify(HOME)); h.exportOpts = o; if (JSON.stringify(HOME.exportOpts) !== JSON.stringify(o)) saveHome(h); saveFile('vesta-home.ics', buildIcs(o), 'text/calendar'); return; }
   case 'family': { const h = JSON.parse(JSON.stringify(HOME)); h.name = v('home') || 'Our home'; h.people.forEach((p, i) => { const n = v('n' + i); if (n) p.name = n; }); saveHome(h, 'edited'); toast('Saved'); return; }
  }
 });

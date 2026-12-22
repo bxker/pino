@@ -3,11 +3,11 @@
 // with where/onSnapshot/docChanges), assets (photo uploads) and downloads.
 'use strict';
 (() => {
-  const BASE = '/api/h/' + PINO.household.id + '/';
+  const BASE = '/api/h/' + VESTA.household.id + '/';
   const cache = new Map();          // path -> data
   const listeners = new Set();      // { kind, path, filters, prev, next }
   let ready = null;
-  const WRITE = { 'X-Eavesfold': '1' }; // the server refuses writes without it (cross-site protection)
+  const WRITE = { 'X-Vesta': '1' }; // the server refuses writes without it (cross-site protection)
   const parent = p => p.split('/').slice(0, -1).join('/');
   const snapDoc = (path, data, pending) => ({ id: path.split('/').pop(), exists: data != null, data: () => data == null ? undefined : data, metadata: { fromCache: false, hasPendingWrites: !!pending } });
   const OPS = { '==': (a, b) => a === b, '!=': (a, b) => a !== b, '<': (a, b) => a < b, '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b, in: (a, b) => b.includes(a), 'not-in': (a, b) => !b.includes(a), 'array-contains': (a, b) => Array.isArray(a) && a.includes(b) };

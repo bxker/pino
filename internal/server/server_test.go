@@ -14,19 +14,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/b64"
-	"github.com/bxker/pino/internal/household"
-	"github.com/bxker/pino/internal/push"
-	"github.com/bxker/pino/internal/store"
-	"github.com/bxker/pino/internal/testkit"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/b64"
+	"github.com/bxker/vesta/internal/household"
+	"github.com/bxker/vesta/internal/push"
+	"github.com/bxker/vesta/internal/store"
+	"github.com/bxker/vesta/internal/testkit"
 )
 
 func TestHosts(t *testing.T) {
 	f := testkit.Setup(t)
 	for host, code := range map[string]int{
-		"pino": 200, "PINO:80": 200, "pino.example.ts.net": 200, "localhost:8080": 200, "192.168.1.10": 200, "10.0.0.5:80": 200, "[::1]:8080": 200, "[::1]": 200,
-		"evil.example": 421, "evil.example:8080": 421, "other.example.ts.net": 421, "pino.evil.example": 421, "pino.a.ts.net.evil.example": 421, "": 421,
+		"vesta": 200, "VESTA:80": 200, "vesta.example.ts.net": 200, "localhost:8080": 200, "192.168.1.10": 200, "10.0.0.5:80": 200, "[::1]:8080": 200, "[::1]": 200,
+		"evil.example": 421, "evil.example:8080": 421, "other.example.ts.net": 421, "vesta.evil.example": 421, "vesta.a.ts.net.evil.example": 421, "": 421,
 	} {
 		r := httptest.NewRequest("GET", "/api/auth/me", nil)
 		r.Host = host
@@ -170,7 +170,7 @@ func TestLiveUpdates(t *testing.T) {
 	ts := httptest.NewServer(f.Server)
 	defer ts.Close()
 	req, _ := http.NewRequest("GET", ts.URL+f.API("events"), nil)
-	req.Host = "pino"
+	req.Host = "vesta"
 	req.Header.Set("Cookie", f.Cookie)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -280,7 +280,7 @@ func TestOnlyMembersGetIn(t *testing.T) {
 	for who, c := range map[string]struct {
 		cookie string
 		code   int
-	}{"signed out": {"", 401}, "made-up cookie": {"__Host-pino=" + testkit.Proof("made up"), 401}, "removed": {ben, 403}, "another household": {cat, 403}} {
+	}{"signed out": {"", 401}, "made-up cookie": {"__Host-vesta=" + testkit.Proof("made up"), 401}, "removed": {ben, 403}, "another household": {cat, 403}} {
 		f.As(c.cookie, func() {
 			for _, q := range [][3]string{
 				{"GET", "all"}, {"GET", "events"}, {"GET", "members"}, {"PUT", testkit.Doc, `{"x":1}`}, {"DELETE", testkit.Doc}, {"POST", "assets", "png"},

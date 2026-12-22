@@ -41,11 +41,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/b64"
-	"github.com/bxker/pino/internal/household"
-	"github.com/bxker/pino/internal/reminder"
-	"github.com/bxker/pino/internal/statefile"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/b64"
+	"github.com/bxker/vesta/internal/household"
+	"github.com/bxker/vesta/internal/reminder"
+	"github.com/bxker/vesta/internal/statefile"
 )
 
 type Prefs struct {
@@ -395,7 +395,7 @@ func (p *Service) Unsubscribe(endpoint string) {
 }
 
 func (p *Service) Test(ctx context.Context, d Device) Result {
-	return p.send(ctx, d, message{"Pino", "Notifications are on for this device.", "test", "/"}, "high")
+	return p.send(ctx, d, message{"Vesta", "Notifications are on for this device.", "test", "/"}, "high")
 }
 
 /* ---------- reminders ---------- */

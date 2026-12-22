@@ -1,10 +1,10 @@
-// Command pino is Pino's server: the app's files, a JSON document store, live updates over
+// Command vesta is Vesta's server: the app's files, a JSON document store, live updates over
 // Server-Sent Events, photo uploads and web push. Standard library only.
 //
 // Everyone signs in, and sees only the households they belong to (internal/account). Since any web
 // page a household member opens could send requests here, the server also accepts only Host
 // names it was given (or IP addresses), against DNS rebinding, and writes only with the
-// X-Eavesfold header, which a cross-site page can't send without a CORS preflight that this
+// X-Vesta header, which a cross-site page can't send without a CORS preflight that this
 // server never approves.
 package main
 
@@ -23,12 +23,12 @@ import (
 	"time"
 	_ "time/tzdata" // the image has no zone files, and reminders need TZ
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/backup"
-	"github.com/bxker/pino/internal/household"
-	"github.com/bxker/pino/internal/push"
-	"github.com/bxker/pino/internal/server"
-	"github.com/bxker/pino/web"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/backup"
+	"github.com/bxker/vesta/internal/household"
+	"github.com/bxker/vesta/internal/push"
+	"github.com/bxker/vesta/internal/server"
+	"github.com/bxker/vesta/web"
 )
 
 // version is set when a release is built.
@@ -49,7 +49,20 @@ func main() {
 	}
 }
 
+// oldSettings refuses names from before 2.0. Ignoring one could mean running without backups.
+func oldSettings(environ []string) error {
+	for _, kv := range environ {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "PINO_") {
+			return fmt.Errorf("%s is now called VESTA_%s: rename the setting", name, strings.TrimPrefix(name, "PINO_"))
+		}
+	}
+	return nil
+}
+
 func run() error {
+	if err := oldSettings(os.Environ()); err != nil {
+		return err
+	}
 	// APP_DIR serves the app from disk instead, for working on it without rebuilding.
 	app := web.App()
 	if dir := os.Getenv("APP_DIR"); dir != "" {
@@ -63,9 +76,9 @@ func run() error {
 	}
 	dataDir := env("DATA_DIR", "/data")
 	var bk *backup.Backups
-	if dir := os.Getenv("PINO_BACKUP_DIR"); dir != "" {
+	if dir := os.Getenv("VESTA_BACKUP_DIR"); dir != "" {
 		bk = backup.New(dir, dataDir)
-		if err := bk.Restore(os.Getenv("PINO_RESTORE"), time.Now()); err != nil {
+		if err := bk.Restore(os.Getenv("VESTA_RESTORE"), time.Now()); err != nil {
 			return fmt.Errorf("restore: %w", err)
 		}
 		// Not a reason to stay down: the nightly one tries again, and shows if it fails too.
@@ -81,11 +94,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	push, err := push.Open(dataDir, env("PINO_PUSH_SUBJECT", "https://github.com/bxker/pino"), homes)
+	push, err := push.Open(dataDir, env("VESTA_PUSH_SUBJECT", "https://github.com/bxker/vesta"), homes)
 	if err != nil {
 		return err
 	}
-	srv := server.New(app, homes, push, strings.Split(os.Getenv("PINO_HOSTS"), ","))
+	srv := server.New(app, homes, push, strings.Split(os.Getenv("VESTA_HOSTS"), ","))
 
 	srv.Backups = bk
 
@@ -104,9 +117,9 @@ func run() error {
 	}
 	failed := make(chan error, 1)
 	go func() { failed <- hs.Serve(ln) }()
-	log.Printf("Pino %s on %s", cmp.Or(version, "(development)"), ln.Addr())
+	log.Printf("Vesta %s on %s", cmp.Or(version, "(development)"), ln.Addr())
 	if code := accounts.SetupCode(); code != "" {
-		log.Printf("No accounts yet. Open Pino and enter this setup code: %s", code)
+		log.Printf("No accounts yet. Open Vesta and enter this setup code: %s", code)
 	}
 
 	select {

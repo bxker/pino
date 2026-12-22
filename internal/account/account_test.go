@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/b64"
-	"github.com/bxker/pino/internal/testkit"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/b64"
+	"github.com/bxker/vesta/internal/testkit"
 )
 
 func TestSetupNeedsTheCode(t *testing.T) {
@@ -50,12 +50,12 @@ func TestSigningIn(t *testing.T) {
 		t.Error(a, b, c)
 	}
 	w := f.Do("POST", "/api/auth/login", testkit.JSON, `{"email":"ana@example.com","auth":"`+testkit.Proof("pw ana@example.com")+`"}`)
-	if c := w.Result().Cookies()[0]; !c.HttpOnly || !c.Secure || c.SameSite != 3 || c.Path != "/" || c.Domain != "" || c.Name != "__Host-pino" {
+	if c := w.Result().Cookies()[0]; !c.HttpOnly || !c.Secure || c.SameSite != 3 || c.Path != "/" || c.Domain != "" || c.Name != "__Host-vesta" {
 		t.Error("cookie:", c)
 	}
 	// Nothing that could sign someone in, or unlock anything, is in the file as it was sent.
 	file := f.AccountsFile()
-	for _, secret := range []string{testkit.Proof("pw ana@example.com"), testkit.Proof("code ana@example.com"), strings.TrimPrefix(f.Cookie, "__Host-pino=")} {
+	for _, secret := range []string{testkit.Proof("pw ana@example.com"), testkit.Proof("code ana@example.com"), strings.TrimPrefix(f.Cookie, "__Host-vesta=")} {
 		if strings.Contains(string(file), secret) {
 			t.Error("accounts.json holds a secret in the clear")
 		}

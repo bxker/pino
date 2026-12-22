@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/bxker/pino/internal/account"
+	"github.com/bxker/vesta/internal/account"
 )
 
 // Routes for signing in, and for who is in a household. The rules are in package account.
@@ -56,15 +56,15 @@ func read(w http.ResponseWriter, r *http.Request, into any) bool {
 /* ---------- the session cookie ---------- */
 
 // The __Host- name makes browsers insist on https, this exact host and path /. On
-// http://localhost, for working on Pino, a plain name is used instead.
+// http://localhost, for working on Vesta, a plain name is used instead.
 func cookieFor(r *http.Request) http.Cookie {
 	host := r.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	c := http.Cookie{Name: "__Host-pino", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c := http.Cookie{Name: "__Host-vesta", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
 	if host == "localhost" || host == "127.0.0.1" {
-		c.Name, c.Secure = "pino", false
+		c.Name, c.Secure = "vesta", false
 	}
 	return c
 }

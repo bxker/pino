@@ -281,12 +281,12 @@ function viewFamily() {
 ${HOME.people.map((p, i) => `<div class="member">${shape(p.id, 30)}<label class="vh" for="pn${i}">Name</label><input type="text" id="pn${i}" name="n${i}" value="${esc(p.name)}" maxlength="24"><div class="sw" role="group" aria-label="Colour for ${esc(p.name)}">${SHAPES.map((s, c) => `<button type="button" class="p${c}" data-act="pcolor" data-i="${i}" data-c="${c}" aria-pressed="${p.c % 5 === c}" aria-label="${COLOR_NAMES[c]}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="${s}" fill="var(--pc)"/></svg></button>`).join('')}</div>${ME === p.id ? '<span class="badge">This is you</span>' : typeof ACCOUNT !== 'undefined' && ACCOUNT.taken(p.id) ? '' : `<button type="button" class="btn sm" data-act="claim" data-id="${esc(p.id)}">This is me</button>`}</div>`).join('')}
 <div class="btns"><button type="submit" class="btn primary">Save</button><button type="button" class="btn" data-act="add-person">Add a person</button></div></form>
 <h2>Appearance</h2><div class="seg" role="group" aria-label="Theme" style="margin-top:0">${['auto', 'light', 'dark'].map(t => `<button type="button" data-act="theme" data-id="${t}" aria-pressed="${THEME === t}">${icon(THEME_ICON[t], 16)}${t === 'auto' ? 'Match my device' : THEME_LABEL[t]}</button>`).join('')}</div><p class="note">Saved on this device only, so each of you can pick your own.</p>
-${window.EF_PUSH ? EF_PUSH.html() : ''}
+${window.VESTA_PUSH ? VESTA_PUSH.html() : ''}
 ${typeof ACCOUNT !== 'undefined' ? ACCOUNT.html() : ''}
 <h2>Calendar</h2><div class="btns" style="margin-top:0"><button type="button" class="btn" data-act="export">${icon('dl', 18)} Export with reminders</button><button type="button" class="btn" data-act="import-ics">${icon('ul', 18)} Import a calendar file</button></div>
 <h2>Backup</h2><p class="note" style="margin-top:0">Download everything as a backup file, or as spreadsheets. Deleted items can also be restored from Activity for 60 days.</p><div class="btns"><button type="button" class="btn" data-act="backup-json">Full backup (.json)</button><button type="button" class="btn" data-act="backup-csv" data-id="task">Tasks (.csv)</button><button type="button" class="btn" data-act="backup-csv" data-id="goal">Goals (.csv)</button><button type="button" class="btn" data-act="backup-csv" data-id="bill">Bills (.csv)</button></div>${typeof ACCOUNT !== 'undefined' ? ACCOUNT.backupNote() : ''}
 <h2>Import</h2><p class="note" style="margin-top:0">Bring in a backup file or an import file. Anything already here is kept; only new things are added, so importing the same file twice is safe.</p><div class="btns" style="margin-top:0"><label class="btn" for="impfile">${icon('dl', 18)} Import a file (.json)</label><input type="file" id="impfile" accept=".json,application/json" data-input="import-file" class="vh"></div>
-<p class="note" style="margin-top:28px">Pino is free software, under the AGPL. <a href="https://github.com/bxker/pino" target="_blank" rel="noopener">Source code</a></p>`;
+<p class="note" style="margin-top:28px">Vesta is free software, under the AGPL. <a href="https://github.com/bxker/vesta" target="_blank" rel="noopener">Source code</a></p>`;
 }
 function viewMore() {
  const C = counts();
@@ -322,5 +322,5 @@ function render(force) {
  else window.scrollTo(0, sy);
  lastView = U.view + U.detail;
  const dt = U.detail && R.get(U.detail);
- document.title = (dt ? dt.title : U.view[0].toUpperCase() + U.view.slice(1)) + ' · Pino';
+ document.title = (dt ? dt.title : U.view[0].toUpperCase() + U.view.slice(1)) + ' · Vesta';
 }

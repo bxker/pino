@@ -3,7 +3,7 @@ package account
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"github.com/bxker/pino/internal/b64"
+	"github.com/bxker/vesta/internal/b64"
 	"strings"
 )
 
@@ -73,13 +73,13 @@ func (a *Accounts) Setup(code string, s Signup, h NewHousehold, device string) (
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if len(a.st.Accounts) > 0 {
-			return &Problem{409, "exists", "Pino is already set up. Sign in, or ask for an invite."}
+			return &Problem{409, "exists", "Vesta is already set up. Sign in, or ask for an invite."}
 		}
 		if err := a.attempt("setup"); err != nil {
 			return err
 		}
 		if !same(strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code), "-", "")), strings.ReplaceAll(a.firstCode, "-", "")) {
-			return &Problem{403, "wrong_code", "That setup code isn't right. It's in the server's log, and changes when Pino restarts."}
+			return &Problem{403, "wrong_code", "That setup code isn't right. It's in the server's log, and changes when Vesta restarts."}
 		}
 		a.succeeded("setup")
 		if !h.ok() {

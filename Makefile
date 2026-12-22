@@ -4,7 +4,7 @@ DATA ?= .data
 
 run: ## The app is read from disk, so a reload shows changes to it
 	mkdir -p $(DATA)
-	APP_DIR=web/app DATA_DIR=$(DATA) go run ./cmd/pino
+	APP_DIR=web/app DATA_DIR=$(DATA) go run ./cmd/vesta
 
 test:
 	go test -race ./...
@@ -16,4 +16,4 @@ lint:
 	golangci-lint run
 
 image:
-	docker build -t pino:dev .
+	docker build -t vesta:dev .

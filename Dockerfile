@@ -6,12 +6,12 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY web ./web
 ARG VERSION=
-RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=$VERSION" -o /out/pino ./cmd/pino && mkdir /out/data /out/backups
+RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=$VERSION" -o /out/vesta ./cmd/vesta && mkdir /out/data /out/backups
 
 # Only the program and the certificate list it needs to reach push services. No shell.
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=build /out/pino /pino
+COPY --from=build /out/vesta /vesta
 COPY LICENSE /LICENSE
 COPY --from=build --chown=1000:1000 /out/data /data
 COPY --from=build --chown=1000:1000 /out/backups /backups
@@ -19,4 +19,4 @@ ENV DATA_DIR=/data PORT=8080
 # Volumes mounted on /data and /backups must be writable by uid 1000.
 USER 1000:1000
 EXPOSE 8080
-ENTRYPOINT ["/pino"]
+ENTRYPOINT ["/vesta"]

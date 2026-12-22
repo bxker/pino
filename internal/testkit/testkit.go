@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/b64"
-	"github.com/bxker/pino/internal/household"
-	"github.com/bxker/pino/internal/push"
-	"github.com/bxker/pino/internal/server"
-	"github.com/bxker/pino/internal/store"
-	"github.com/bxker/pino/web"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/b64"
+	"github.com/bxker/vesta/internal/household"
+	"github.com/bxker/vesta/internal/push"
+	"github.com/bxker/vesta/internal/server"
+	"github.com/bxker/vesta/internal/store"
+	"github.com/bxker/vesta/web"
 )
 
 // Kit is a server, and who and where its requests are for.
@@ -64,7 +64,7 @@ func Start(t *testing.T, dir string) *Kit {
 			t.Error(err)
 		}
 	})
-	return &Kit{T: t, Dir: dir, Accounts: a, Homes: hs, Store: first.Store, Push: p, Server: server.New(web.App(), hs, p, []string{"pino"})}
+	return &Kit{T: t, Dir: dir, Accounts: a, Homes: hs, Store: first.Store, Push: p, Server: server.New(web.App(), hs, p, []string{"vesta"})}
 }
 
 // Setup is a server that ana has set up, with requests sent as her.
@@ -96,13 +96,13 @@ func CookieOf(w *httptest.ResponseRecorder) string {
 // Do sends a request as the app would; with an empty contentType, without its header too.
 func (f *Kit) Do(method, url, contentType, body string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, url, strings.NewReader(body))
-	r.Host = "pino"
+	r.Host = "vesta"
 	if f.Cookie != "" {
 		r.Header.Set("Cookie", f.Cookie)
 	}
 	if contentType != "" {
 		r.Header.Set("Content-Type", contentType)
-		r.Header.Set("X-Eavesfold", "1")
+		r.Header.Set("X-Vesta", "1")
 	}
 	w := httptest.NewRecorder()
 	f.Server.ServeHTTP(w, r)

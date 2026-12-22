@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/bxker/pino/internal/store"
+	"github.com/bxker/vesta/internal/store"
 )
 
 /* ---------- local dates: "2027-01-04" and "15:00", in the server's time zone (TZ) ---------- */

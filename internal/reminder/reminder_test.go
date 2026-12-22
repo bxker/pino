@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bxker/pino/internal/store"
+	"github.com/bxker/vesta/internal/store"
 )
 
 func equal(t *testing.T, got []string, want ...string) {

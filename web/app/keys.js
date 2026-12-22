@@ -106,7 +106,7 @@ const Keys = (() => {
   }
 
   /* This device keeps the account key between visits, in a form scripts can use but not read out. */
-  const db = () => new Promise((ok, no) => { const r = indexedDB.open('pino', 1); r.onupgradeneeded = () => r.result.createObjectStore('keys'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const db = () => new Promise((ok, no) => { const r = indexedDB.open('vesta', 1); r.onupgradeneeded = () => r.result.createObjectStore('keys'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const run = async (mode, f) => { const d = await db(); try { return await new Promise((ok, no) => { const t = d.transaction('keys', mode), q = f(t.objectStore('keys')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
   const keep = (account, key) => run('readwrite', s => s.put({ account, key }, 'account')).catch(e => console.warn('key not kept', e));
   const kept = account => run('readonly', s => s.get('account')).then(v => v && v.account === account ? v.key : null, () => null);
