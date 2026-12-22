@@ -45,7 +45,7 @@ password or recovery code -> account key -> household key -> (next) the data
 
 `keys.js` makes and opens keys. `auth.js` signs in and then loads the rest. `claude-shim.js` is the
 data layer (`claude.use('db')` and so on; the name is from the Claude artifact Pino began as),
-`core.js` the state, `views*.js` and `sheets.js` what is shown, `actions.js` what a tap does, and
+`core.js` the state, `views*.js`, `search.js` and `sheets.js` what is shown, `actions.js` what a tap does, and
 `account.js` the account part of the settings.
 
 `argon2.umd.min.js` is the one outside piece, unchanged from

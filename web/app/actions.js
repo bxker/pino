@@ -27,6 +27,11 @@ function addLinks(owner, ids) {
 function finishTask(id) {
  const k = R.get(id); if (!k) return;
  if (k.done) { patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'); return; }
+ if (k.every) { // it stays, with its next date
+  const prev = { due: k.due, lastDone: k.lastDone || '', lastBy: k.lastBy || '' }, next = taskNext(k);
+  patch(id, { due: next, lastDone: today(), lastBy: me() }, 'completed', 'Next ' + shortDate(next));
+  toast(`Done: ${k.title}. Next ${dayLabel(next)}`, () => patch(id, prev, 'reopened')); return;
+ }
  patch(id, { done: true, doneAt: Date.now(), doneBy: me() }, 'completed');
  toast('Done: ' + k.title, () => patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'));
 }
@@ -64,6 +69,7 @@ function act(a, el) {
   case 'who': U.who = id; saveUi(); render(); break;
   case 'close': closeSheet(); break;
   case 'open-rec': openRec(id); break;
+  case 'search': openSearch(); break;
   case 'edit-rec': { const r = R.get(id); if (r) ({ project: sheetProject, trip: sheetTrip }[r.type] || (() => {}))(id); break; }
   case 'claim': ACCOUNT.claim(id).then(() => { resolveMe(); logAct('claimed', { id: 'home', type: 'home', title: pName(id) }); toast('Hi ' + pName(id) + '! Your changes are now credited to you.'); render(); }, e => toast(e.message)); break;
   case 'push-on': EF_PUSH.on(); break;
@@ -176,7 +182,7 @@ function act(a, el) {
   case 'pcolor': { const h = JSON.parse(JSON.stringify(HOME)); h.people[+el.dataset.i].c = +el.dataset.c; saveHome(h); break; }
   case 'add-person': { const h = JSON.parse(JSON.stringify(HOME)); if (h.people.length >= 6) break; h.people.push({ id: uid('p'), name: 'New person', c: h.people.length % 5 }); saveHome(h, 'edited'); break; }
   case 'backup-json': saveFile('pino-backup-' + today() + '.json', JSON.stringify({ exportedAt: new Date().toISOString(), home: HOME, items: [...R.values()] }, null, 1), 'application/json'); break;
-  case 'backup-csv': { const cols = { task: ['title', 'due', 'time', 'who', 'done', 'project', 'notes'], goal: ['title', 'category', 'priority', 'who', 'status', 'start', 'due', 'cadence', 'target', 'progress', 'notes'], bill: ['title', 'amount', 'due', 'repeat', 'autopay', 'who', 'notes'] }[id]; const rows = of(id).map(r => cols.map(c => csvCell(c === 'amount' ? (r.amount || 0) / 100 : c === 'project' ? (R.get(r.project) || {}).title : r[c])).join(',')); saveFile(`pino-${id}s-${today()}.csv`, [cols.join(','), ...rows].join('\r\n'), 'text/csv'); break; }
+  case 'backup-csv': { const cols = { task: ['title', 'due', 'time', 'every', 'unit', 'who', 'done', 'project', 'notes'], goal: ['title', 'category', 'priority', 'who', 'status', 'start', 'due', 'cadence', 'target', 'progress', 'notes'], bill: ['title', 'amount', 'due', 'repeat', 'autopay', 'who', 'notes'] }[id]; const rows = of(id).map(r => cols.map(c => csvCell(c === 'amount' ? (r.amount || 0) / 100 : c === 'project' ? (R.get(r.project) || {}).title : r[c])).join(',')); saveFile(`pino-${id}s-${today()}.csv`, [cols.join(','), ...rows].join('\r\n'), 'text/csv'); break; }
  }
 }
 function freeNight() { const base = U.mealWeek || startOfWeek(today()); return Array.from({ length: 7 }, (_, i) => addDays(base, i)).filter(d => d >= today() || base > today()).find(d => !of('meal').some(m => m.date === d)); }
@@ -221,15 +227,17 @@ document.addEventListener('submit', e => {
  switch (kind) {
   case 'capture': doCapture(f.querySelector('input')); return;
   case 'add-item': { const t = v('t'); if (!t || !U.listId) return; put({ id: uid('it'), type: 'item', list: U.listId, title: t, done: false, order: Date.now(), qty: '', section: guessSection(t) }, 'added'); const inp = $('newitem'); if (inp) { inp.value = ''; inp.focus(); } return; }
-  case 'task-inline': { const p = parseCapture(v('t'), true); if (!p.title) return; put({ id: uid('tk'), type: 'task', title: p.title, due: p.date, time: p.time, who: U.who === 'all' ? [me()] : [U.who], project: U.taskProject || '', done: false, links: [], notes: '' }, 'added'); $('newtask').value = ''; $('newtask').focus(); return; }
-  case 'proj-task': { const p = parseCapture(v('t'), true); if (!p.title) return; put({ id: uid('tk'), type: 'task', title: p.title, due: p.date, time: p.time, who: [me()], project: f.dataset.id, done: false, links: [], notes: '' }, 'added'); $('ptask').value = ''; $('ptask').focus(); return; }
+  case 'task-inline': { const p = parseCapture(v('t'), true); if (!p.title) return; put({ id: uid('tk'), type: 'task', title: p.title, ...p.dates, who: U.who === 'all' ? [me()] : [U.who], project: U.taskProject || '', done: false, links: [], notes: '' }, 'added'); $('newtask').value = ''; $('newtask').focus(); return; }
+  case 'proj-task': { const p = parseCapture(v('t'), true); if (!p.title) return; put({ id: uid('tk'), type: 'task', title: p.title, ...p.dates, who: [me()], project: f.dataset.id, done: false, links: [], notes: '' }, 'added'); $('ptask').value = ''; $('ptask').focus(); return; }
   case 'quote': { const p = R.get(f.dataset.id); if (!p || !v('who')) return; patch(p.id, { quotes: [...(p.quotes || []), { id: uid('q'), who: v('who'), amt: parseMoney(v('amt')), note: v('note'), chosen: false }] }, 'edited', 'Quote from ' + v('who') + ' ' + money(parseMoney(v('amt')))); return; }
   case 'expense': { const p = R.get(f.dataset.id); if (!p || !v('label')) return; patch(p.id, { expenses: [...(p.expenses || []), { id: uid('x'), label: v('label'), amt: parseMoney(v('amt')), date: today(), by: me() }] }, 'edited', 'Spent ' + money(parseMoney(v('amt'))) + ' on ' + v('label')); return; }
   case 'pack': { const t = v('t'); if (!t) return; put({ id: uid('pk'), type: 'pack', trip: f.dataset.id, title: t, done: false, who: [], order: Date.now() }, false); $('packin').value = ''; $('packin').focus(); return; }
   case 'folder': { const name = v('name').slice(0, 40); if (!name) return; const h = JSON.parse(JSON.stringify(HOME)); h.folders = h.folders || []; const ex = f.dataset.id && h.folders.find(x => x.id === f.dataset.id); if (ex) ex.name = name; else { const nf = { id: uid('fd'), name }; h.folders.push(nf); U.pfolder = nf.id; U.ptag = null; saveUi(); } saveHome(h, 'edited'); closeSheet(); toast(ex ? 'Renamed' : 'Folder added'); return; }
   case 'page-title': { patch(f.dataset.id, { title: v('title') || 'Untitled' }, 'edited'); f.querySelector('input').blur(); return; }
   case 'event': { if (!v('title') || !v('date')) return; const st = v('start'), en = v('end'); if (st && en && en < st) { const er = $('ferr'); er.hidden = false; er.textContent = 'The end time is before the start time.'; return; } put({ ...base('ev', { type: 'event' }), title: v('title'), date: v('date'), start: st, end: en, who: readWho(f), repeat: v('repeat'), alert: v('alert'), where: v('where'), notes: readNotes(), links: readLinks(f) }); U.calDay = v('date'); closeSheet(); toast(s.id ? 'Saved' : 'Added to ' + dayLabel(v('date'))); return; }
-  case 'task': { if (!v('title')) return; put({ done: false, ...base('tk', { type: 'task' }), title: v('title'), due: v('due') || (v('time') ? today() : ''), time: v('time'), who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Task added'); return; }
+  case 'task': { if (!v('title')) return; const b = base('tk', { type: 'task' }), [every, unit] = v('repeat') === 'other' ? [Math.min(99, Math.max(1, Math.round(+v('every')) || 1)), v('unit')] : v('repeat') ? [+v('repeat').split(' ')[0], v('repeat').split(' ')[1]] : [0, ''];
+   const due = v('due') || (v('time') || every ? today() : ''), same = b.from && b.due === due && +b.every === every && b.unit === unit;
+   put({ done: false, ...b, ...(every && b.done ? { done: false, doneAt: 0, doneBy: '' } : {}), every, unit, from: !every ? '' : same ? b.from : due, title: v('title'), due, time: v('time'), who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Task added'); return; }
   case 'goal': { if (!v('title')) return; const b = base('g', { type: 'goal', log: {} }); let st = v('start'), du = v('due'); if (st && du && st > du) [st, du] = [du, st]; const status = v('status'); const prog = f.progress ? +f.progress.value : b.progress || 0; U.lastArea = v('category'); put({ ...b, title: v('title'), category: v('category'), status, who: readWho(f), cadence: v('cadence'), priority: v('priority'), start: st, due: du, target: v('target'), notes: readNotes(), links: readLinks(f), progress: status === 'Done' ? 100 : prog }, s.id && b.status !== status && status === 'Done' ? 'completed' : undefined); closeSheet(); toast(s.id ? 'Saved' : 'Goal added'); return; }
   case 'meal': { if (!v('title')) return; const b = base('meal', { type: 'meal' }); const ing = f.ingredients.value; put({ ...b, title: v('title'), date: v('date'), cook: v('cook'), ingredients: ing, recipe: f.recipe ? f.recipe.value : (b.recipe || ''), shopped: b.ingredients === ing ? !!b.shopped : false }, s.id ? 'edited' : 'planned'); closeSheet(); return; }
   case 'recipe': { if (!v('title')) return; put({ ...base('rc', { type: 'recipe' }), title: v('title'), ingredients: f.ingredients.value, steps: readNotes(), tags: v('tags') }); closeSheet(); return; }
