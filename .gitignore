@@ -7,3 +7,4 @@ push.json
 *import*.json
 .env
 .DS_Store
+/pino

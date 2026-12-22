@@ -1,16 +1,17 @@
 // Pino's server: the app's files, a JSON document store, live updates over
 // Server-Sent Events, photo uploads and web push. Standard library only.
 //
-// No login: limit who can reach it with a firewall, a NetworkPolicy or a tailnet.
-// Since any web page a household member opens could send requests here, the server
-// accepts only Host names it was given (or IP addresses), against DNS rebinding, and
-// writes only with the X-Eavesfold header, which a cross-site page can't send without a
-// CORS preflight that this server never approves.
+// Everyone signs in, and sees only the households they belong to (accounts.go). Since any web
+// page a household member opens could send requests here, the server also accepts only Host
+// names it was given (or IP addresses), against DNS rebinding, and writes only with the
+// X-Eavesfold header, which a cross-site page can't send without a CORS preflight that this
+// server never approves.
 package main
 
 import (
 	"context"
 	"embed"
+	"errors"
 	"io/fs"
 	"log"
 	"net"
@@ -57,15 +58,19 @@ func run() error {
 		}
 	}
 	dataDir := env("DATA_DIR", "/data")
-	store, err := openStore(dataDir)
+	accounts, err := openAccounts(dataDir)
 	if err != nil {
 		return err
 	}
-	push, err := openPush(dataDir, env("PINO_PUSH_SUBJECT", "https://github.com/bxker/pino"), store)
+	homes, err := openHomes(dataDir, accounts)
 	if err != nil {
 		return err
 	}
-	srv := newServer(app, dataDir, store, push, strings.Split(os.Getenv("PINO_HOSTS"), ","), os.Getenv("PINO_IMPORT") == "1")
+	push, err := openPush(dataDir, env("PINO_PUSH_SUBJECT", "https://github.com/bxker/pino"), homes)
+	if err != nil {
+		return err
+	}
+	srv := newServer(app, homes, push, strings.Split(os.Getenv("PINO_HOSTS"), ","))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -78,7 +83,10 @@ func run() error {
 	go push.run(ctx)
 	failed := make(chan error, 1)
 	go func() { failed <- hs.Serve(ln) }()
-	log.Printf("Pino on %s, %d documents", ln.Addr(), store.count())
+	log.Printf("Pino on %s", ln.Addr())
+	if accounts.setupCode != "" {
+		log.Printf("No accounts yet. Open Pino and enter this setup code: %s", accounts.setupCode)
+	}
 
 	select {
 	case err = <-failed:
@@ -94,8 +102,5 @@ func run() error {
 	if e := push.flush(); e != nil {
 		log.Println("push state not saved:", e)
 	}
-	if e := store.flush(); e != nil {
-		return e
-	}
-	return err
+	return errors.Join(err, accounts.flush(), homes.flush())
 }

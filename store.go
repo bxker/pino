@@ -126,25 +126,6 @@ func (s *store) remove(path string) {
 	s.broadcast(path, nil, time.Now().UnixMilli())
 }
 
-// replace swaps the whole store (import). Without force it only fills an empty one.
-func (s *store) replace(next map[string]json.RawMessage, force bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.docs) > 0 && !force {
-		return false
-	}
-	t := time.Now().UnixMilli()
-	s.docs, s.size = make(map[string]doc, len(next)), 0
-	for k, v := range next {
-		d := doc{Data: v, T: t}
-		s.docs[k] = d
-		s.size += d.size()
-		s.broadcast(k, v, t)
-	}
-	s.file.changed()
-	return true
-}
-
 // items returns every items/<id> document with its id, in a stable order.
 func (s *store) items() []item {
 	s.mu.RLock()

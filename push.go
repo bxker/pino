@@ -39,7 +39,8 @@ import (
 //   - "changes by others": what another person added or finished, gathered for a minute
 //
 // Items with people assigned go only to those people's devices; unassigned items go to
-// everyone. A device belongs to whoever tapped "This is me" on it.
+// everyone. A device belongs to whoever is signed in on it, and gets notifications from each
+// of their households. A device that was signed out, or whose owner left, gets nothing.
 
 type prefs struct {
 	Reminders bool `json:"reminders"`
@@ -57,13 +58,20 @@ type subscription struct {
 // device is a subscription as kept in push.json.
 type device struct {
 	subscription
-	Person  *string `json:"person"`
-	Prefs   prefs   `json:"prefs"`
-	Created int64   `json:"created"`
+	Account string `json:"account"` // empty on devices from before accounts, which get nothing
+	Session string `json:"session"`
+	Prefs   prefs  `json:"prefs"`
+	Created int64  `json:"created"`
 }
 
-func (d device) isFor(who []string) bool {
-	return len(who) == 0 || d.Person == nil || slices.Contains(who, *d.Person)
+// target is a device, seen from one household.
+type target struct {
+	device
+	contact
+}
+
+func (t target) isFor(who []string) bool {
+	return len(who) == 0 || t.person == "" || slices.Contains(who, t.person)
 }
 
 type message struct {
@@ -82,7 +90,7 @@ type push struct {
 	publicKey string
 	key       *ecdsa.PrivateKey
 	subject   string
-	store     *store
+	homes     *homes
 	client    *http.Client
 	file      *stateFile
 	gather    time.Duration // how long changes by others are collected
@@ -90,7 +98,7 @@ type push struct {
 	mu      sync.Mutex
 	st      pushState
 	tokens  map[string]token
-	pending map[string][]logEntry // by who made the change
+	pending map[author][]logEntry
 }
 
 type pushState struct {
@@ -104,8 +112,8 @@ type token struct {
 	exp   time.Time
 }
 
-func openPush(dir, subject string, st *store) (*push, error) {
-	p := &push{subject: subject, store: st, gather: time.Minute, tokens: map[string]token{}, pending: map[string][]logEntry{},
+func openPush(dir, subject string, hs *homes) (*push, error) {
+	p := &push{subject: subject, homes: hs, gather: time.Minute, tokens: map[string]token{}, pending: map[author][]logEntry{},
 		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	p.file = newStateFile(filepath.Join(dir, "push.json"), 0o600, func() ([]byte, error) {
 		p.mu.Lock()
@@ -306,7 +314,10 @@ func (p *push) send(ctx context.Context, d device, m message, urgency string) re
 	req.Header.Set("Urgency", urgency)
 	req.Header.Set("Authorization", "vapid t="+jwt+", k="+p.publicKey)
 	if topic := notTopic.ReplaceAllString(m.Tag, ""); topic != "" {
-		req.Header.Set("Topic", topic[:min(len(topic), 32)])
+		if len(topic) > 32 {
+			topic = hash(topic)[:32]
+		}
+		req.Header.Set("Topic", topic)
 	}
 	res, err := p.client.Do(req)
 	if err != nil {
@@ -343,27 +354,28 @@ func (p *push) find(endpoint string) (device, bool) {
 	return device{}, false
 }
 
-func (p *push) devices() []device {
+// targets lists the devices a household's notifications may go to.
+func (p *push) targets(hid string, wanted func(prefs) bool) []target {
+	reach := p.homes.accounts.reach(hid)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return slices.Clone(p.st.Subs)
+	var out []target
+	for _, d := range p.st.Subs {
+		if c, ok := reach[d.Session]; ok && c.account == d.Account && wanted(d.Prefs) {
+			out = append(out, target{d, c})
+		}
+	}
+	return out
 }
 
-func (p *push) subscribe(s subscription, person *string, pr prefs) bool {
+func (p *push) subscribe(s subscription, by session, pr prefs) bool {
 	if !okEndpoint(s.Endpoint) {
 		return false
 	}
 	if _, err := encrypt([]byte("x"), s.Keys.P256dh, s.Keys.Auth); err != nil {
 		return false
 	}
-	if person != nil {
-		id := []rune(*person)
-		short := string(id[:min(len(id), 60)])
-		if person = &short; short == "" {
-			person = nil
-		}
-	}
-	d := device{subscription: s, Person: person, Prefs: pr, Created: time.Now().UnixMilli()}
+	d := device{subscription: s, Account: by.Account, Session: by.ID, Prefs: pr, Created: time.Now().UnixMilli()}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	kept := []device{}
@@ -375,7 +387,7 @@ func (p *push) subscribe(s subscription, person *string, pr prefs) bool {
 		}
 	}
 	kept = append(kept, d)
-	p.st.Subs = kept[max(0, len(kept)-40):]
+	p.st.Subs = kept[max(0, len(kept)-200):]
 	p.file.changed()
 	return true
 }
@@ -387,11 +399,7 @@ func (p *push) unsubscribe(endpoint string) {
 	p.file.changed()
 }
 
-func (p *push) test(ctx context.Context, endpoint string) result {
-	d, ok := p.find(endpoint)
-	if !ok {
-		return result{Status: 404}
-	}
+func (p *push) test(ctx context.Context, d device) result {
 	return p.send(ctx, d, message{"Pino", "Notifications are on for this device.", "test", "/"}, "high")
 }
 
@@ -422,22 +430,33 @@ func (p *push) tick(ctx context.Context, now time.Time) {
 	}
 	p.mu.Unlock()
 	p.file.changed()
-	devices := slices.DeleteFunc(p.devices(), func(d device) bool { return !d.Prefs.Reminders })
-	if len(devices) == 0 {
+	for _, h := range p.homes.accounts.all() {
+		if targets := p.targets(h.ID, func(pr prefs) bool { return pr.Reminders }); len(targets) > 0 {
+			p.remind(ctx, h, targets, from, now)
+		}
+	}
+	p.file.changed()
+}
+
+func (p *push) remind(ctx context.Context, h household, targets []target, from, now time.Time) {
+	hm, err := p.homes.get(h)
+	if err != nil {
+		log.Println("reminders:", err)
 		return
 	}
-	for _, n := range due(p.store.items(), from, now) {
+	for _, n := range due(hm.items(), from, now) {
+		key := scoped(h, n.key)
 		p.mu.Lock()
-		_, sent := p.st.Sent[n.key]
-		p.st.Sent[n.key] = now.UnixMilli()
+		_, sent := p.st.Sent[key]
+		p.st.Sent[key] = now.UnixMilli()
 		p.mu.Unlock()
 		if sent {
 			continue
 		}
-		for _, d := range devices {
+		for _, d := range targets {
 			if n.lines == nil {
 				if d.isFor(n.who) {
-					p.send(ctx, d, message{n.title, n.body, n.tag, n.url}, "high")
+					p.notify(ctx, h, d, message{n.title, n.body, n.tag, n.url}, "high")
 				}
 				continue
 			}
@@ -454,10 +473,27 @@ func (p *push) tick(ctx context.Context, now time.Time) {
 			if len(mine) > 1 {
 				title = fmt.Sprintf("Today: %d things", len(mine))
 			}
-			p.send(ctx, d, message{title, listed(mine, 6), n.tag, n.url}, "normal")
+			p.notify(ctx, h, d, message{title, listed(mine, 6), n.tag, n.url}, "normal")
 		}
 	}
-	p.file.changed()
+}
+
+// scoped keeps two households' notices apart. The first one's keys stay as they were
+// before there were several, so an update never repeats a reminder.
+func scoped(h household, key string) string {
+	if h.Dir == "" {
+		return key
+	}
+	return h.ID + ":" + key
+}
+
+// notify sends a household's message, opening that household when the person has several.
+func (p *push) notify(ctx context.Context, h household, t target, m message, urgency string) {
+	m.Tag = scoped(h, m.Tag)
+	if t.several {
+		m.URL = "/?h=" + h.ID + strings.TrimPrefix(m.URL, "/")
+	}
+	p.send(ctx, t.device, m, urgency)
 }
 
 func listed(lines []string, most int) string {
@@ -491,7 +527,12 @@ var (
 	verbs = map[string]string{"completed": "Finished", "done": "Finished", "deleted": "Removed"}
 )
 
-func (p *push) onLog(data, before json.RawMessage) {
+// author is who made changes: the account that sent them, and the name they go by.
+type author struct {
+	household, account, person string
+}
+
+func (p *push) onLog(h household, account string, data, before json.RawMessage) {
 	var now, old logDoc
 	if json.Unmarshal(data, &now) != nil || now.Who == "" {
 		return
@@ -514,29 +555,35 @@ func (p *push) onLog(data, before json.RawMessage) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if _, waiting := p.pending[now.Who]; !waiting {
-		time.AfterFunc(p.gather, func() { p.sendChanges(now.Who) })
+	by := author{h.ID, account, now.Who}
+	if _, waiting := p.pending[by]; !waiting {
+		time.AfterFunc(p.gather, func() { p.sendChanges(h, by) })
 	}
-	p.pending[now.Who] = append(p.pending[now.Who], fresh...)
+	p.pending[by] = append(p.pending[by], fresh...)
 }
 
-func (p *push) sendChanges(who string) {
+func (p *push) sendChanges(h household, by author) {
 	p.mu.Lock()
-	entries := p.pending[who]
-	delete(p.pending, who)
+	entries := p.pending[by]
+	delete(p.pending, by)
 	p.mu.Unlock()
+	hm, err := p.homes.get(h)
+	if err != nil {
+		log.Println("changes:", err)
+		return
+	}
 	var home struct {
 		People []struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"people"`
 	}
-	if raw := p.store.get("home/settings"); raw != nil {
+	if raw := hm.get("home/settings"); raw != nil {
 		json.Unmarshal(raw, &home)
 	}
 	name := "Someone"
 	for _, x := range home.People {
-		if x.ID == who && x.Name != "" {
+		if x.ID == by.person && x.Name != "" {
 			name = x.Name
 		}
 	}
@@ -553,10 +600,10 @@ func (p *push) sendChanges(who string) {
 		}
 		lines = append(lines, l)
 	}
-	m := message{name, listed(lines, 5), "chg-" + who, "/#activity"}
-	for _, d := range p.devices() {
-		if d.Prefs.Changes && d.Person != nil && *d.Person != who {
-			p.send(context.Background(), d, m, "normal")
+	m := message{name, listed(lines, 5), "chg-" + by.person, "/#activity"}
+	for _, d := range p.targets(h.ID, func(pr prefs) bool { return pr.Changes }) {
+		if d.account != by.account {
+			p.notify(context.Background(), h, d, m, "normal")
 		}
 	}
 }

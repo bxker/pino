@@ -139,7 +139,7 @@ ul.cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;g
 .listtabs button small{font-weight:500;color:var(--ink2)}
 .inline{display:flex;gap:8px;margin-top:14px}
 .inline input{flex:1}
-input[type=text],input[type=search],input[type=date],input[type=time],input[type=number],select,textarea{width:100%;min-height:54px;font-size:16px;padding:12px 16px;border:2px solid transparent;border-radius:16px;background:var(--surf);-webkit-appearance:none;appearance:none}
+input[type=text],input[type=email],input[type=password],input[type=search],input[type=date],input[type=time],input[type=number],select,textarea{width:100%;min-height:54px;font-size:16px;padding:12px 16px;border:2px solid transparent;border-radius:16px;background:var(--surf);-webkit-appearance:none;appearance:none}
 input[type=date],input[type=time]{min-width:0}
 select{background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 22px) 52%,calc(100% - 16px) 52%;background-size:6px 6px;background-repeat:no-repeat;padding-right:40px}
 textarea{min-height:110px;resize:vertical;line-height:1.5}
@@ -428,3 +428,14 @@ details.more[open] summary{margin-bottom:8px}
  .pside .ptags{margin-top:18px}
  .ptools{margin-top:0}
 }
+
+/* signing in, and account sheets */
+body.signin .dock,body.signin .side,body.signin .fab{display:none!important}
+body.signin .shell{grid-template-columns:minmax(0,1fr)}
+.gate{max-width:26rem;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 0 40px}
+.gate img{display:block;border-radius:16px;margin-bottom:18px}
+.gate .linkish{display:block;margin-top:14px}
+.err{color:var(--late);font-size:15px;font-weight:500;margin:14px 0 0}.err:empty{display:none}
+.code{margin-top:18px;padding:16px;border-radius:16px;background:var(--brandbg);font:600 19px/1.6 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em;text-align:center;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.code.small{font-size:14px;font-weight:500;text-align:left}
+[hidden]{display:none!important}

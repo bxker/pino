@@ -75,7 +75,7 @@ const R = new Map();
 let HOME = { name: 'Our home', people: [{ id: 'p1', name: 'Person 1', c: 2 }, { id: 'p2', name: 'Person 2', c: 0 }] };
 let homeSaved = false; // home/settings exists in the store (until then HOME is the default above)
 const LOGS = new Map();
-let DB = null, USER = null, ASSETS = null, MYUID = null, mode = 'connecting', loaded = false, homeLoaded = false, stale = false, loadTimer = null, readOnly = false;
+let DB = null, ASSETS = null, mode = 'connecting', loaded = false, homeLoaded = false, stale = false, loadTimer = null, readOnly = false;
 const LKEY = 'eavesfold.home.local';
 const queues = new Map();
 function enqueue(path, fn) { const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); queues.set(path, next.catch(() => {})); return next; }
@@ -138,7 +138,6 @@ async function connect() {
  const cu = n => (window.claude && claude.use ? claude.use(n).then(x => x, () => null) : Promise.resolve(null));
  let db = null;
  try { db = await cu('db'); } catch (e) { db = null; }
- cu('user').then(async u => { USER = u; if (u) { try { MYUID = await u.id(); } catch (e) { } } resolveMe(); render(); });
  cu('assets').then(a => { ASSETS = a; });
  if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); render(); return; }
  DB = db; mode = 'shared';
@@ -153,7 +152,7 @@ async function connect() {
   inferPeople(); resolveMe(); render();
  }, e => { clearTimeout(loadTimer); stale = true; loaded = true; if (e && e.code === 'revoked') mode = 'gone'; render(); });
  db.doc('home/settings').onSnapshot(s => {
-  if (s.exists) { const d = s.data(); if (d && Array.isArray(d.people)) { HOME = JSON.parse(JSON.stringify(d)); homeSaved = true; } }
+  if (s.exists) { const d = s.data(); if (d && Array.isArray(d.people)) { HOME = JSON.parse(JSON.stringify(d)); homeSaved = true; if (typeof ACCOUNT !== 'undefined') ACCOUNT.named(HOME.name); } }
   if (!s.metadata.fromCache) homeLoaded = true;
   inferPeople(); resolveMe(); render();
  }, () => { homeLoaded = true; });
@@ -164,9 +163,8 @@ async function connect() {
 }
 
 /* ================= people & identity ================= */
-let ME = null;
-try { ME = localStorage.getItem('eavesfold.home.me') || null; } catch (e) {}
-const savedMe = () => { try { return localStorage.getItem('eavesfold.home.me') || null; } catch (e) { return null; } };
+let ME = PINO.person || null; // who this account is in the household, kept on the server
+const savedMe = () => PINO.person || null;
 // A store that has items but never saved its people: take them from the ids the data uses,
 // so nothing assigned earlier loses its person.
 function inferPeople() {
@@ -180,18 +178,9 @@ function inferPeople() {
  if (people.length === 1) people.push({ id: 'p2', name: 'Person 2', c: 0 });
  HOME = { ...HOME, people };
 }
-function resolveMe() {
- if (!ME) ME = savedMe();
- if (MYUID) { const p = HOME.people.find(x => x.uid === MYUID); if (p) { ME = p.id; return; } if (ME && !person(ME)) ME = null; }
- if (ME && !person(ME)) ME = null;
-}
+function resolveMe() { ME = savedMe(); if (ME && !person(ME)) ME = null; }
 const me = () => ME || (HOME.people[0] || {}).id || '';
-const needsClaim = () => homeLoaded && loaded && mode === 'shared' && !readOnly && (MYUID ? !HOME.people.some(p => p.uid === MYUID) : !ME);
-function claim(pid) {
- ME = pid; try { localStorage.setItem('eavesfold.home.me', pid); } catch (e) {}
- if (MYUID) { const h = JSON.parse(JSON.stringify(HOME)); h.people.forEach(p => { if (p.uid === MYUID) delete p.uid; }); const p = h.people.find(x => x.id === pid); if (p) p.uid = MYUID; saveHome(h); }
- render();
-}
+const needsClaim = () => homeLoaded && loaded && mode === 'shared' && !readOnly && !ME;
 const person = id => HOME.people.find(p => p.id === id);
 const pName = id => (person(id) || {}).name || 'Someone';
 const pc = id => { const p = person(id); return p ? 'p' + (p.c % 5) : 'pn'; };
@@ -203,7 +192,7 @@ function shape(id, size, label) {
 const whoList = w => (Array.isArray(w) && w.length ? w : HOME.people.map(p => p.id)).filter(id => person(id));
 const isEveryone = w => whoList(w).length >= HOME.people.length;
 const whoCls = w => { const l = whoList(w); return l.length === 1 ? pc(l[0]) : 'pn'; };
-const whoText = w => isEveryone(w) ? 'Both of us' : whoList(w).map(id => id === me() && ME ? 'You' : pName(id)).join(' & ');
+const whoText = w => isEveryone(w) && HOME.people.length > 1 ? (HOME.people.length > 2 ? 'Everyone' : 'Both of us') : whoList(w).map(id => id === me() && ME ? 'You' : pName(id)).join(' & ');
 const shapes = (w, sz) => whoList(w).map(id => shape(id, sz)).join('');
 const forF = r => U.who === 'all' || whoList(r.who).includes(U.who);
 
