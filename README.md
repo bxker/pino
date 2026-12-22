@@ -85,7 +85,19 @@ mkdir -p /tmp/pino && APP_DIR=app DATA_DIR=/tmp/pino go run .   # http://localho
 
 ## Releases
 
-Each push to `main` that passes the tests publishes `ghcr.io/bxker/pino:1.0.<run number>`.
+Versions follow [semantic versioning](https://semver.org), worked out from the commits merged to
+`main` since the last release. Each release is a `v<version>` tag, a GitHub release and the image
+`ghcr.io/bxker/pino:<version>`.
+
+| Commit or pull request title | Release |
+| --- | --- |
+| `feat!: …`, or a `BREAKING CHANGE: …` line in the body | major: people must do something when updating |
+| `feat: …` | minor |
+| `fix: …`, `perf: …`, `refactor: …`, `revert: …`, `build: …`, `chore(deps): …` | patch |
+| `docs: …`, `ci: …`, `test: …`, `style: …`, `chore: …` | none |
+
+Pull requests fail if a commit or the title has none of these, and show what they would release.
+Up to 1.0.6 the last number was the workflow's run number, so there are gaps.
 
 ## Roadmap
 

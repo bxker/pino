@@ -2,6 +2,7 @@ name: ci
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: the title is checked too
   push:
     branches: [main]
 
@@ -20,6 +21,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0 # the version comes from the tags and commits
+      - name: What this releases
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          STRICT: ${{ github.event_name == 'pull_request' && '--strict' || '' }}
+        run: |
+          sh .github/scripts/next-version.test.sh
+          version=$(sh .github/scripts/next-version.sh $STRICT)
+          if [ -n "$version" ]; then echo "Releases $version"; else echo "No release"; fi | tee -a "$GITHUB_STEP_SUMMARY"
       # Keep this Go version identical to the Dockerfile's.
       - name: Go tests
         run: |
@@ -52,23 +62,33 @@ jobs:
         if: failure()
         run: docker logs pino
 
-  # Every change to the app on main is a release: ghcr.io/bxker/pino:1.0.<run number>.
+  # Releases ghcr.io/bxker/pino:<version> and tags the commit, when a commit since the last
+  # release calls for one (.github/scripts/next-version.sh).
   publish:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # the tag and the release
       packages: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Version
+        id: next
+        run: |
+          version=$(sh .github/scripts/next-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [ -n "$version" ] || echo "Nothing to release" >> "$GITHUB_STEP_SUMMARY"
       - name: Build and push
+        if: steps.next.outputs.version
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ghcr.io/${{ github.repository }}
-          VERSION: 1.0.${{ github.run_number }}
+          VERSION: ${{ steps.next.outputs.version }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker build \
@@ -78,3 +98,9 @@ jobs:
             -t "$IMAGE:$VERSION" .
           docker push "$IMAGE:$VERSION"
           echo "Published \`$IMAGE:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+      # After the image, so a tag always has one. If this fails, a rerun does both again.
+      - name: Tag and release
+        if: steps.next.outputs.version
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
