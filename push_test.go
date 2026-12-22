@@ -127,12 +127,15 @@ func pushSetup(t *testing.T) (*fixture, *outbox, map[string]phone) {
 	o := &outbox{status: 201}
 	f.push.client.Transport = o
 	phones := map[string]phone{}
+	f.want(200, f.do("POST", f.api("claim"), appJSON, `{"person":"ana"}`))
+	cookies := map[string]string{"ana": f.cookie, "ben": f.join("ben@example.com", "ben")}
 	for _, name := range []string{"ana", "ben"} {
 		ph := newPhone(t)
 		phones[name] = ph
 		s := subscription{Endpoint: "https://web.push.apple.com/" + name}
 		s.Keys.P256dh, s.Keys.Auth = ph.p256dh(), b64(ph.auth)
-		if !f.push.subscribe(s, &name, prefs{true, true}) {
+		by, _ := f.accounts.who(strings.TrimPrefix(cookies[name], "__Host-pino="))
+		if !f.push.subscribe(s, by, prefs{true, true}) {
 			t.Fatal("not subscribed")
 		}
 	}
@@ -149,9 +152,9 @@ func equal(t *testing.T, got []string, want ...string) {
 func TestRemindersReachTheRightDevicesOnce(t *testing.T) {
 	inZone(t, "America/New_York")
 	f, o, phones := pushSetup(t)
-	f.do("PUT", "/api/db/doc?path=items/e", appJSON, `{"type":"event","title":"Dentist","date":"2027-01-04","start":"15:00","alert":"30","where":"Main St","who":["ana"]}`)
-	f.do("PUT", "/api/db/doc?path=items/t", appJSON, `{"type":"task","title":"Call plumber","due":"2027-01-04","who":["ben"]}`)
-	f.do("PUT", "/api/db/doc?path=items/u", appJSON, `{"type":"task","title":"Bins","due":"2027-01-04","who":[]}`)
+	f.do("PUT", f.api("doc?path=items/e"), appJSON, `{"type":"event","title":"Dentist","date":"2027-01-04","start":"15:00","alert":"30","where":"Main St","who":["ana"]}`)
+	f.do("PUT", f.api("doc?path=items/t"), appJSON, `{"type":"task","title":"Call plumber","due":"2027-01-04","who":["ben"]}`)
+	f.do("PUT", f.api("doc?path=items/u"), appJSON, `{"type":"task","title":"Bins","due":"2027-01-04","who":[]}`)
 	tick := func(clock string) []string {
 		f.push.tick(context.Background(), moment(t, "2027-01-04", clock))
 		return o.take(t, phones)
@@ -197,8 +200,8 @@ func TestRequestToThePushService(t *testing.T) {
 func TestChangesByOthers(t *testing.T) {
 	f, o, phones := pushSetup(t)
 	f.push.gather = 50 * time.Millisecond
-	f.do("PUT", "/api/db/doc?path=home/settings", appJSON, `{"people":[{"id":"ana","name":"Ana"},{"id":"ben","name":"Ben"}]}`)
-	log := "/api/db/doc?path=log/2027-01-04_ana"
+	f.do("PUT", f.api("doc?path=home/settings"), appJSON, `{"people":[{"id":"ana","name":"Ana"},{"id":"ben","name":"Ben"}]}`)
+	log := f.api("doc?path=log/2027-01-04_ana")
 	first := `{"t":1,"a":"added","k":"item","id":"x","title":"Milk"}`
 	f.do("PUT", log, appJSON, `{"who":"ana","entries":[`+first+`]}`)
 	f.do("PUT", log, appJSON, `{"who":"ana","entries":[`+first+`,{"t":2,"a":"edited","k":"item","id":"x","title":"Milk"},{"t":3,"a":"paid","k":"bill","id":"b","title":"Water","d":"$42.50"},{"t":4,"a":"completed","k":"task","id":"t","title":"Mow"}]}`)
