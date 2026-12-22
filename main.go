@@ -9,9 +9,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -23,6 +25,9 @@ import (
 	"time"
 	_ "time/tzdata" // the image has no zone files, and reminders need TZ
 )
+
+// version is set when a release is built.
+var version string
 
 //go:embed app
 var embedded embed.FS
@@ -58,6 +63,17 @@ func run() error {
 		}
 	}
 	dataDir := env("DATA_DIR", "/data")
+	var bk *backups
+	if dir := os.Getenv("PINO_BACKUP_DIR"); dir != "" {
+		bk = &backups{dir: dir, data: dataDir}
+		if err := bk.restore(os.Getenv("PINO_RESTORE"), time.Now()); err != nil {
+			return fmt.Errorf("restore: %w", err)
+		}
+		// Not a reason to stay down: the nightly one tries again, and shows if it fails too.
+		if err := bk.beforeUpdate(version, time.Now()); err != nil {
+			log.Println("backup before the update failed:", err)
+		}
+	}
 	accounts, err := openAccounts(dataDir)
 	if err != nil {
 		return err
@@ -72,6 +88,8 @@ func run() error {
 	}
 	srv := newServer(app, homes, push, strings.Split(os.Getenv("PINO_HOSTS"), ","))
 
+	srv.backups = bk
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	ln, err := net.Listen("tcp", ":"+env("PORT", "8080"))
@@ -81,9 +99,13 @@ func run() error {
 	// No WriteTimeout: live update streams stay open.
 	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return ctx }}
 	go push.run(ctx)
+	if bk != nil {
+		bk.flush = func() error { return errors.Join(accounts.flush(), homes.flush(), push.flush()) }
+		go bk.run(ctx)
+	}
 	failed := make(chan error, 1)
 	go func() { failed <- hs.Serve(ln) }()
-	log.Printf("Pino on %s", ln.Addr())
+	log.Printf("Pino %s on %s", cmp.Or(version, "(development)"), ln.Addr())
 	if accounts.setupCode != "" {
 		log.Printf("No accounts yet. Open Pino and enter this setup code: %s", accounts.setupCode)
 	}

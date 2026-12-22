@@ -22,6 +22,8 @@ docker run -p 8080:8080 -v pino-data:/data -e TZ=Europe/London ghcr.io/bxker/pin
 | --- | --- |
 | `PINO_HOSTS` | Host names to answer to, comma-separated. IP addresses, `localhost` and `<name>.<tailnet>.ts.net` always work. |
 | `TZ` | Time zone for reminders and the 8am summary |
+| `PINO_BACKUP_DIR` | Where to write nightly backups, such as `/backups` (off when not set) |
+| `PINO_RESTORE` | A backup to put back at the next start (see Backups) |
 | `PINO_PUSH_SUBJECT` | Contact URL sent to push services |
 
 Then open it and enter the setup code from the log (`docker logs`). That makes the first
@@ -40,6 +42,29 @@ All data is in `/data`. Back that folder up, and never commit any of it:
 
 Phone notifications need https. On iPhone, add the app to the Home Screen and turn them on
 from there, in Family & settings.
+
+## Backups
+
+With `PINO_BACKUP_DIR` set, Pino writes `pino-<date>.tar.gz` there every night at 3:00, and one
+more the first time a new version starts (`pino-<date>-before-<version>.tar.gz`). They hold
+everything but the photos, which are copied once to `photos/`. Archives are deleted after 30 days,
+but only after a newer one was written and read back. Family & settings shows when the last one was
+made.
+
+Use another volume than the one with the data, and copy it to another machine as well: a backup on
+the same disk goes when the disk does. Backups hold the notification keys and all the data, so keep
+them private.
+
+To restore, set `PINO_RESTORE` to the part of the name after `pino-` and start Pino:
+
+```sh
+PINO_RESTORE=2027-01-04                  # pino-2027-01-04.tar.gz
+PINO_RESTORE=2027-01-04-before-1.3.0     # the data as the version before 1.3.0 left it
+```
+
+It first backs up the data it replaces (`…-before-restore-<time>`), and restores only once, so a
+restart doesn't undo newer changes. Remove the setting afterwards. If there is no such backup, Pino
+doesn't start, and its log lists the ones there are.
 
 ## Accounts
 
@@ -69,6 +94,7 @@ piece is `argon2.umd.min.js`, unchanged from [hash-wasm](https://github.com/Dani
 - `auth.go`: the routes for those
 - `server.go`: every other route, photos, the app's files
 - `homes.go`, `store.go`: each household's documents (in memory, saved to `db.json`) and live updates
+- `backup.go`: nightly backups, and restoring them
 - `push.go`, `due.go`: web push, and what is due when
 - `app/`: the app in the browser. `keys.js` makes and opens keys, `auth.js` signs in and then loads
   the rest, `account.js` is the account part of the settings. `claude-shim.js` is the data layer
