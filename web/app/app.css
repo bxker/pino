@@ -441,3 +441,4 @@ body.signin .shell{grid-template-columns:minmax(0,1fr)}
 .code{margin-top:18px;padding:16px;border-radius:16px;background:var(--brandbg);font:600 19px/1.6 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em;text-align:center;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .code.small{font-size:14px;font-weight:500;text-align:left}
 [hidden]{display:none!important}
+.note a{color:var(--brand);font-weight:600}
