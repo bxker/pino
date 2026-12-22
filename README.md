@@ -28,22 +28,23 @@ from there, in Family & settings.
 
 ## Code
 
-Everything is in `app/`, with no dependencies and no build step.
+The server is one Go program with no dependencies beyond the standard library. The app in
+`app/` is plain JavaScript with no build step, and is built into the program.
 
-- `index.html`, `app.css`, `core.js`, `editor.js`, `views1.js`, `views2.js`, `sheets.js`,
-  `actions.js`: the app in the browser
-- `claude-shim.js`: the app's data layer (`claude.use('db')` and so on). The name is from
-  the Claude artifact Pino began as.
-- `server.js`: static files, a JSON document store, live updates over SSE, photo uploads
-- `push.js`, `push-client.js`, `sw.js`: web push and the reminder schedule
+- `main.go`: settings, start and stop
+- `server.go`: routes, who may call them, photos, the app's files
+- `store.go`: the document store (in memory, saved to `db.json`) and live updates
+- `push.go`, `due.go`: web push, and what is due when
+- `app/`: the app in the browser. `claude-shim.js` is its data layer (`claude.use('db')` and
+  so on); the name is from the Claude artifact Pino began as.
 
 Some internal names still say `eavesfold`, Pino's first name: browser storage keys, the
 `X-Eavesfold` request header and calendar UIDs. Renaming them would lose settings or
 duplicate calendar events.
 
 ```sh
-cd app && node --test
-APP_DIR=$PWD DATA_DIR=/tmp/pino PORT=8080 node server.js
+go test ./...
+mkdir -p /tmp/pino && APP_DIR=app DATA_DIR=/tmp/pino go run .   # http://localhost:8080
 ```
 
 ## Releases
@@ -52,11 +53,12 @@ Each push to `main` that passes the tests publishes `ghcr.io/bxker/pino:1.0.<run
 
 ## Roadmap
 
-1. This repo and image, with the app unchanged
-2. A Go server that does what `server.js` does, with SQLite
+1. This repo and image, with the app unchanged (done)
+2. A Go server that does what the first Node server did (done)
 3. One design for sign-in and encryption, written down before any code
 4. Accounts: passphrase, recovery code, invites
-5. End-to-end encryption, including reminders the server can deliver but not read
+5. End-to-end encryption, including reminders the server can deliver but not read, and
+   SQLite for storage
 6. Lost-device removal, key rotation, offline use, then more features
 
 An outside review of the encryption comes before anyone should rely on it on the open internet.

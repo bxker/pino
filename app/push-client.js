@@ -1,4 +1,4 @@
-// Notifications when self-hosted (server.js adds this script; the Claude artifact has no
+// Notifications when self-hosted (the server adds this script; the Claude artifact has no
 // push, so the app only shows this section when window.EF_PUSH exists).
 // On iPhone, web push works only from the Home Screen app, over https.
 'use strict';
