@@ -5,3 +5,4 @@
 !go.mod
 !LICENSE
 **/*_test.go
+web/test

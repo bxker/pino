@@ -18,6 +18,7 @@ internal/
   store             one household's documents, and live updates
   testkit           a whole server on a temporary folder, for tests
 web/app             the app in the browser, built into the program
+web/test            tests for the encryption in the browser
 ```
 
 `server` uses all the others; `account`, `store` and `reminder` know nothing about HTTP. Nothing
@@ -41,9 +42,11 @@ may import `server` except `cmd/pino` and `testkit`.
 password or recovery code -> account key -> household key -> (next) the data
 ```
 
+[encryption.md](encryption.md) has the design for encrypting the data, and how far it is.
+
 ## The browser
 
-`keys.js` makes and opens keys. `auth.js` signs in and then loads the rest. `claude-shim.js` is the
+`keys.js` makes and opens keys, and `vault.js` is the encrypted form of the data (not used yet). `auth.js` signs in and then loads the rest. `claude-shim.js` is the
 data layer (`claude.use('db')` and so on; the name is from the Claude artifact Pino began as),
 `core.js` the state, `views*.js`, `search.js` and `sheets.js` what is shown, `actions.js` what a tap does, and
 `account.js` the account part of the settings.

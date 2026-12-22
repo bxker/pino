@@ -1,12 +1,15 @@
 package account_test
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bxker/pino/internal/account"
+	"github.com/bxker/pino/internal/b64"
 	"github.com/bxker/pino/internal/testkit"
 )
 
@@ -208,4 +211,27 @@ func TestSessions(t *testing.T) {
 	f.Want(200, f.Do("GET", f.API("all"), "", ""))
 	f.Accounts.SetClock(func() time.Time { return time.Now().Add(account.SessionIdle + time.Hour) })
 	f.Want(401, f.Do("GET", f.API("all"), "", ""))
+}
+
+func TestKeyPair(t *testing.T) {
+	f := testkit.Setup(t)
+	pair := func() string {
+		k, err := ecdh.P256().GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return `{"public":"` + b64.Encode(k.PublicKey().Bytes()) + `","private":"` + testkit.Sealed + `"}`
+	}
+	first := pair()
+	f.Want(400, f.Do("POST", "/api/auth/key-pair", testkit.JSON, `{"public":"AAAA","private":"`+testkit.Sealed+`"}`))
+	f.Want(200, f.Do("POST", "/api/auth/key-pair", testkit.JSON, first))
+	f.Want(409, f.Do("POST", "/api/auth/key-pair", testkit.JSON, pair())) // the first one stays
+	if _, me := f.Post("/api/auth/me", "{}"); !strings.Contains(me, first[1:len(first)-1]) {
+		t.Error(me)
+	}
+	if again := testkit.Start(t, f.Dir); !strings.Contains(string(again.AccountsFile()), first[1:60]) {
+		t.Error("not kept")
+	}
+	f.Cookie = ""
+	f.Want(401, f.Do("POST", "/api/auth/key-pair", testkit.JSON, pair()))
 }

@@ -9,6 +9,7 @@ run: ## The app is read from disk, so a reload shows changes to it
 test:
 	go test -race ./...
 	for f in web/app/*.js; do node --check "$$f" || exit 1; done
+	node --test web/test/*.test.js
 	sh .github/scripts/next-version.test.sh
 
 lint:

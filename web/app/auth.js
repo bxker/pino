@@ -175,6 +175,7 @@ ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account'
     if (!me.signedIn) return me.setup ? setup(me.data) : invite ? openInvite(null) : signIn();
     PINO.me = me; PINO.key = PINO.key || await Keys.kept(me.account);
     if (!PINO.key) return unlock(me);
+    if (!me.public) Keys.newKeyPair(PINO.key).then(p => PINO.api('auth/key-pair', p)).catch(e => console.warn('key pair', e)); // accounts from before 1.4; tried again next time
     if (invite) return openInvite(me);
     PINO.households = [];
     for (const h of me.households) {
