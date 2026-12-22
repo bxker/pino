@@ -13,6 +13,7 @@
 package account
 
 import (
+	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -52,6 +53,13 @@ type Recovery struct {
 	Key  string `json:"key"`  // account key, sealed with the code
 }
 
+// KeyPair lets a member hand this account a household key without an invite. Accounts from
+// before 1.4 get theirs the next time one of their devices opens Pino.
+type KeyPair struct {
+	Public  string `json:"public,omitempty"`  // P-256 point, uncompressed
+	Private string `json:"private,omitempty"` // sealed with the account key
+}
+
 type account struct {
 	ID          string `json:"id"`
 	Email       string `json:"email"`
@@ -60,7 +68,8 @@ type account struct {
 	Key         string `json:"key"`
 	RecoverAuth string `json:"recoverAuth"` // SHA-256 of the proof
 	RecoverKey  string `json:"recoverKey"`
-	Created     int64  `json:"created"`
+	KeyPair
+	Created int64 `json:"created"`
 }
 
 type Household struct {
@@ -232,6 +241,11 @@ func isPerson(s string) bool { return s == "" || (len(s) <= 60 && personID.Match
 func (c Credentials) ok() bool {
 	k := c.KDF
 	return len(b64.Decode(k.Salt)) == 16 && k.M >= 19456 && k.M <= 1<<20 && k.T >= 2 && k.T <= 20 && k.P >= 1 && k.P <= 8 && isProof(c.Auth) && isSealed(c.Key)
+}
+
+func (k KeyPair) ok() bool {
+	_, err := ecdh.P256().NewPublicKey(b64.Decode(k.Public))
+	return err == nil && isSealed(k.Private)
 }
 
 func (r Recovery) ok() bool { return isProof(r.Auth) && isSealed(r.Key) }

@@ -40,6 +40,8 @@ jobs:
         run: docker run --rm -v "$PWD:/src:ro" -w /src -e GOFLAGS=-buildvcs=false golangci/golangci-lint:v2.5.0 golangci-lint run
       - name: The browser code parses
         run: for f in web/app/*.js; do node --check "$f"; done
+      - name: Encryption tests
+        run: node --test web/test/*.test.js
       # Run the way the cluster runs it: read-only, no capabilities, not root.
       - name: The image starts, and keeps data over a restart
         run: |

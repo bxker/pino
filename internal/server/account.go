@@ -236,6 +236,11 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 		if read(w, r, &in) {
 			done(w, nil, s.accounts.ChangeRecovery(me, in.Auth, in.Recovery))
 		}
+	case "key-pair":
+		var in account.KeyPair
+		if read(w, r, &in) {
+			done(w, nil, s.accounts.SetKeyPair(me, in))
+		}
 	case "household":
 		var in account.NewHousehold
 		if read(w, r, &in) {

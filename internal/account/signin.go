@@ -224,3 +224,28 @@ func (a *Accounts) ChangeRecovery(s Session, auth string, r Recovery) error {
 	}
 	return a.save()
 }
+
+// SetKeyPair stores the account's key pair. The first one stays: other people may already
+// have used it, and two devices may offer one at the same moment.
+func (a *Accounts) SetKeyPair(s Session, k KeyPair) error {
+	err := func() error {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		x := a.st.Accounts[s.Account]
+		if x == nil {
+			return ErrSignIn
+		}
+		if !k.ok() {
+			return ErrBad
+		}
+		if x.Public != "" {
+			return &Problem{409, "exists", "This account already has a key pair."}
+		}
+		x.KeyPair = k
+		return nil
+	}()
+	if err != nil {
+		return err
+	}
+	return a.save()
+}
