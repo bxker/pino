@@ -156,6 +156,8 @@ ul.items{list-style:none;margin:10px 0 0;padding:0}
 .ctick.on{background:var(--pc);border-color:var(--pc)}.ctick.on svg{display:block}
 .xbtn{width:40px;height:44px;border:0;background:none;color:var(--ink2);display:grid;place-items:center;padding:0;flex:none}
 .xbtn svg{width:18px;height:18px}
+.item.plain{min-height:52px}
+.bullet{width:7px;height:7px;border-radius:50%;background:var(--ink2);flex:none;margin:0 2px 0 6px}
 .item.done .ttl{text-decoration:line-through;color:var(--ink2)}
 
 
