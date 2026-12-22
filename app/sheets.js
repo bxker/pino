@@ -91,14 +91,14 @@ function sheetItem(id, listId) {
  openSheet(`${shead(id ? 'Item' : 'Add to a list')}<form data-form="item" autocomplete="off">
 <label class="field"><span>Item</span><input type="text" name="title" value="${esc(i.title)}" maxlength="120" required></label>
 <label class="field"><span>Amount or note</span><input type="text" name="qty" value="${esc(i.qty || '')}" maxlength="60" placeholder="2 bags, the big one…"></label>
-<div class="two"><label class="field"><span>List</span>${sel('list', lists().map(x => [x.id, x.title]), i.list)}</label>${isGroceryList(l) || !id ? `<label class="field"><span>Aisle</span>${sel('section', [['', 'Guess for me'], ...SECTIONS.map(s => [s, s])], i.section || '')}</label>` : ''}</div>
+<div class="two"><label class="field"><span>List</span>${sel('list', lists().map(x => [x.id, x.title]), i.list)}</label>${isGroceryList(l) || (!id && !isPlainList(l)) ? `<label class="field"><span>Aisle</span>${sel('section', [['', 'Guess for me'], ...SECTIONS.map(s => [s, s])], i.section || '')}</label>` : ''}</div>
 <div class="btns"><button type="submit" class="btn primary">${id ? 'Save' : 'Add'}</button>${id ? '<button type="button" class="btn" data-act="item-to-task">Make it a task</button>' : ''}${delBtn(id)}</div></form>`);
 }
 function sheetList(id) {
  const l = id ? R.get(id) : { title: '', kind: '' };
  U.sheet = { kind: 'list', id };
  openSheet(`${shead(id ? 'List settings' : 'New list')}<form data-form="list" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="title" value="${esc(l.title)}" maxlength="40" required placeholder="Groceries, Hardware store…"></label>
-<label class="field"><span>Kind</span>${sel('kind', [['', 'Regular list'], ['grocery', 'Grocery store, sorted by aisle']], l.kind || (isGroceryList(l) && id ? 'grocery' : ''))}</label>
+<label class="field"><span>Kind</span>${sel('kind', [['', 'Checklist'], ['plain', 'Simple list, no checkboxes'], ['grocery', 'Grocery store, sorted by aisle']], l.kind || (isGroceryList(l) && id ? 'grocery' : ''))}</label>
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? '<button type="button" class="btn danger" data-act="del-list">Delete list</button>' : ''}</div></form>`);
 }
 function sheetRoutine(id, o = {}) {

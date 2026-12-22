@@ -200,7 +200,10 @@ const forF = r => U.who === 'all' || whoList(r.who).includes(U.who);
 const of = t => { const out = []; for (const r of R.values()) if (r.type === t) out.push(r); return out; };
 const goals = () => of('goal');
 const lists = () => of('list').sort((a, b) => (a.order || 0) - (b.order || 0));
-const itemsOf = lid => of('item').filter(i => i.list === lid).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.order || 0) - (b.order || 0));
+// A simple list has nothing to tick off. Ticks from when it was a checklist are kept but ignored.
+const isPlainList = l => !!l && l.kind === 'plain';
+const itemsOf = lid => { const plain = isPlainList(R.get(lid)); return of('item').filter(i => i.list === lid).sort((a, b) => (plain ? 0 : (a.done ? 1 : 0) - (b.done ? 1 : 0)) || (a.order || 0) - (b.order || 0)); };
+const countOf = l => isPlainList(l) ? itemsOf(l.id).length : itemsOf(l.id).filter(i => !i.done).length;
 const pages = () => of('page').sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
 const tasks = () => of('task');
 const openTasks = () => tasks().filter(t => !t.done);
@@ -208,8 +211,8 @@ const routines = () => of('routine').sort((a, b) => (a.next || '9').localeCompar
 const bills = () => of('bill').sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
 const projects = () => of('project').sort((a, b) => (a.status === 'Done') - (b.status === 'Done') || (a.due || '9').localeCompare(b.due || '9'));
 const trips = () => of('trip').sort((a, b) => (a.start || '9').localeCompare(b.start || '9'));
-const isGroceryList = l => !!l && (l.kind === 'grocery' || /groc|food|super|market|costco/i.test(l.title || ''));
-const groceryList = () => lists().find(isGroceryList) || lists()[0];
+const isGroceryList = l => !!l && !isPlainList(l) && (l.kind === 'grocery' || /groc|food|super|market|costco/i.test(l.title || ''));
+const groceryList = () => lists().find(isGroceryList) || lists().find(l => !isPlainList(l));
 function eventOn(e, day) {
  if (!e.date) return false;
  if (e.date === day) return true;
