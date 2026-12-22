@@ -34,17 +34,20 @@ ${notesField(e.notes)}
 <p class="err" id="ferr" hidden></p>
 <div class="btns"><button type="submit" class="btn primary">Save</button>${delBtn(id)}</div>${e.source ? `<p class="note">Imported from ${esc(e.source)}</p>` : ''}</form>`);
 }
+const REPEATS = [['', 'Doesn’t repeat'], ['1 days', 'Every day'], ['1 weeks', 'Every week'], ['2 weeks', 'Every 2 weeks'], ['1 months', 'Every month'], ['3 months', 'Every 3 months'], ['1 years', 'Every year'], ['other', 'Something else…']];
 function sheetTask(id, o = {}) {
  const k = id ? R.get(id) : { title: o.title || '', due: o.due || '', time: '', who: U.who === 'all' ? [me()] : [U.who], project: o.project || U.taskProject || '', notes: '', links: o.links || [] };
  U.sheet = { kind: 'task', id };
  openSheet(`${shead(id ? 'Task' : 'New task')}<form data-form="task" autocomplete="off">
 <label class="field"><span>Task</span><input type="text" name="title" value="${esc(k.title)}" maxlength="140" required></label>
 <div class="two"><label class="field"><span>Due</span><input type="date" name="due" value="${esc(k.due || '')}"></label><label class="field"><span>Time</span><input type="time" name="time" value="${esc(k.time || '')}"></label></div>
+<label class="field"><span>Repeats</span>${sel('repeat', REPEATS, !k.every ? '' : REPEATS.some(([x]) => x === k.every + ' ' + k.unit) ? k.every + ' ' + k.unit : 'other')}</label>
+<div class="two" id="rep-other"${k.every && !REPEATS.some(([x]) => x === k.every + ' ' + k.unit) ? '' : ' hidden'}><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" inputmode="numeric" value="${esc(k.every || 2)}"></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], k.unit || 'weeks')}</label></div>
 ${whoPick(k.who)}
 <label class="field"><span>Project</span>${sel('project', [['', 'No project'], ...projects().filter(p => p.status !== 'Done' || p.id === k.project).map(p => [p.id, p.title])], k.project || '')}</label>
 ${linkField(linksOf(k))}
 ${notesField(k.notes)}
-<div class="btns"><button type="submit" class="btn primary">Save</button>${id ? `<button type="button" class="btn" data-act="task-tick" data-id="${id}" data-close="1">${k.done ? 'Mark not done' : 'Mark done'}</button>` : ''}${delBtn(id)}</div>${id && k.createdBy ? `<p class="note">Added by ${esc(pName(k.createdBy))}${k.done && k.doneBy ? ' · done by ' + esc(pName(k.doneBy)) : ''}</p>` : ''}</form>`);
+<div class="btns"><button type="submit" class="btn primary">Save</button>${id ? `<button type="button" class="btn" data-act="task-tick" data-id="${id}" data-close="1">${k.done ? 'Mark not done' : k.every ? 'Done this time' : 'Mark done'}</button>` : ''}${delBtn(id)}</div>${id && k.createdBy ? `<p class="note">Added by ${esc(pName(k.createdBy))}${k.done && k.doneBy ? ' · done by ' + esc(pName(k.doneBy)) : k.every && k.lastDone ? ' · last done ' + esc(shortDate(k.lastDone)) + (k.lastBy ? ' by ' + esc(pName(k.lastBy)) : '') : ''}</p>` : ''}</form>`);
 }
 function sheetGoal(id) {
  const g = id ? R.get(id) : { title: '', category: U.lastArea || 'Health', who: U.who === 'all' ? [] : [U.who], status: 'Planned', due: '', start: '', cadence: '', target: '', progress: 0, notes: '', priority: 'Medium', links: [] };
@@ -98,7 +101,7 @@ function sheetList(id) {
  const l = id ? R.get(id) : { title: '', kind: '' };
  U.sheet = { kind: 'list', id };
  openSheet(`${shead(id ? 'List settings' : 'New list')}<form data-form="list" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="title" value="${esc(l.title)}" maxlength="40" required placeholder="Groceries, Hardware store…"></label>
-<label class="field"><span>Kind</span>${sel('kind', [['', 'Checklist'], ['plain', 'Simple list, no checkboxes'], ['grocery', 'Grocery store, sorted by aisle']], l.kind || (isGroceryList(l) && id ? 'grocery' : ''))}</label>
+<label class="field"><span>Kind</span>${sel('kind', [['check', 'Checklist'], ['plain', 'Simple list, no checkboxes'], ['grocery', 'Grocery store, sorted by aisle']], l.kind || (isGroceryList(l) ? 'grocery' : 'check'))}</label>
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? '<button type="button" class="btn danger" data-act="del-list">Delete list</button>' : ''}</div></form>`);
 }
 function sheetRoutine(id, o = {}) {
@@ -230,7 +233,7 @@ function buildIcs(o) {
   if (a && a !== 'none') L.push(...alarm(':-PT' + (+a) + 'M', e.title));
   L.push('END:VEVENT');
  }
- if (o.tasks) for (const k of openTasks()) if (k.due) allDay(k.id, k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H');
+ if (o.tasks) for (const k of openTasks()) if (k.due) allDay(k.id, k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
  if (o.bills) for (const b of bills()) if (!b.paidFor && b.due) allDay(b.id, b.due, 'Pay ' + b.title + (b.amount ? ' ' + money(b.amount) : '') + (b.autopay ? ' (autopay)' : ''), '', ';RELATED=START:-PT15H', b.repeat && RR[b.repeat] ? RR[b.repeat] : '');
  if (o.routines) for (const r of routines()) if (r.next) allDay(r.id, r.next, r.title, 'Every ' + r.every + ' ' + r.unit + (r.area ? ' · ' + r.area : ''), ';RELATED=START:PT9H');
  for (const g of goals()) {
@@ -289,3 +292,10 @@ function doImportFile() {
  logAct('imported', { id: 'home', type: 'home', title: n + ' things from ' + p.name });
  U.impFile = null; closeSheet(); toast('Imported ' + n + (n === 1 ? ' thing' : ' things'));
 }
+document.addEventListener('change', e => {
+ const f = e.target.form;
+ if (e.target.name === 'repeat' && $('rep-other') && f.dataset.form === 'task') $('rep-other').hidden = e.target.value !== 'other';
+ if (e.target.name === 'kind' && f && f.dataset.form === 'list') f.dataset.chosen = '1';
+});
+// A new list called "Groceries" starts as a grocery list, unless its kind was chosen already.
+document.addEventListener('input', e => { const f = e.target.form; if (e.target.name === 'title' && f && f.dataset.form === 'list' && !U.sheet.id && !f.dataset.chosen) f.kind.value = groceryName(e.target.value) ? 'grocery' : 'check'; });

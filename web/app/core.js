@@ -211,7 +211,9 @@ const routines = () => of('routine').sort((a, b) => (a.next || '9').localeCompar
 const bills = () => of('bill').sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
 const projects = () => of('project').sort((a, b) => (a.status === 'Done') - (b.status === 'Done') || (a.due || '9').localeCompare(b.due || '9'));
 const trips = () => of('trip').sort((a, b) => (a.start || '9').localeCompare(b.start || '9'));
-const isGroceryList = l => !!l && !isPlainList(l) && (l.kind === 'grocery' || /groc|food|super|market|costco/i.test(l.title || ''));
+// Lists from before there was a choice have no kind, and go by their name.
+const groceryName = t => /groc|food|super|market|costco/i.test(t || '');
+const isGroceryList = l => !!l && !isPlainList(l) && (l.kind === 'grocery' || (!l.kind && groceryName(l.title)));
 const groceryList = () => lists().find(isGroceryList) || lists().find(l => !isPlainList(l));
 function eventOn(e, day) {
  if (!e.date) return false;
@@ -249,7 +251,7 @@ function related(r) { const ids = new Set(linksOf(r)); backlinks(r.id).forEach(b
 function subOf(r) {
  if (!r) return '';
  if (r.type === 'event') return dayLabel(r.date) + (r.start ? ' ' + hm(r.start) : '');
- if (r.type === 'task') return r.done ? 'Done' : r.due ? 'Due ' + dayLabel(r.due) : 'Task';
+ if (r.type === 'task') return r.done ? 'Done' : r.due ? 'Due ' + dayLabel(r.due) + (r.every ? ' · ' + everyText(r) : '') : 'Task';
  if (r.type === 'bill') return money(r.amount) + (r.due ? ' · due ' + dayLabel(r.due) : '');
  if (r.type === 'routine') return 'Every ' + r.every + ' ' + r.unit + (r.next ? ' · next ' + dayLabel(r.next) : '');
  if (r.type === 'goal') return r.category || 'Goal';
@@ -298,10 +300,19 @@ function goalPct(g) {
 /* ================= repeating dates ================= */
 const stepDate = (s, n, unit) => unit === 'days' ? addDays(s, n) : unit === 'weeks' ? addDays(s, 7 * n) : unit === 'months' ? addMonths(s, n) : addMonths(s, 12 * n);
 const BILLREP = { '': 'One-time', monthly: 'Every month', quarterly: 'Every 3 months', yearly: 'Every year', biweekly: 'Every 2 weeks', weekly: 'Every week' };
+const everyText = r => +r.every === 1 ? 'every ' + r.unit.slice(0, -1) : 'every ' + r.every + ' ' + r.unit;
+// The next date of a repeating task: the first one after today and after the current date. It counts
+// from the date the task was given (from), so a week's delay or a short month never shifts the rest.
+function taskNext(k) {
+ const n = Math.max(1, +k.every || 1), base = k.from || k.due || today(), after = [k.due || '', today()].sort()[1];
+ let i = 0; if (k.unit === 'days' || k.unit === 'weeks') i = Math.max(0, Math.floor(diffDays(after, base) / (n * (k.unit === 'weeks' ? 7 : 1))));
+ while (stepDate(base, i * n, k.unit) <= after) i++;
+ return stepDate(base, i * n, k.unit);
+}
 const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === 'quarterly' ? addMonths(due, 3) : rep === 'yearly' ? addMonths(due, 12) : rep === 'biweekly' ? addDays(due, 14) : rep === 'weekly' ? addDays(due, 7) : '';
 
 /* ================= ui state ================= */
-const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more'];
+const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more', 'search'];
 const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all' };
 try { const s = JSON.parse(localStorage.getItem('eavesfold.home.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
 const saveUi = () => { try { localStorage.setItem('eavesfold.home.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };

@@ -11,6 +11,7 @@ function renderShell() {
  const v = U.view, C = counts();
  const sync = mode === 'shared' ? (stale ? '<span class="dot wait"></span>Can’t reach the shared space yet' : readOnly ? '<span class="dot off"></span>View only' : '<span class="dot"></span>Shared' + (ME ? ' · you’re ' + esc(pName(ME)) : '')) : mode === 'local' ? '<span class="dot wait"></span>Saving on this device only' : mode === 'gone' ? '<span class="dot off"></span>Disconnected' : 'Connecting…';
  $('side').innerHTML = `<div class="ws"><span class="mark">${icon('home')}</span><b>${esc(HOME.name || 'Our home')}</b>${HOME.people.map(p => shape(p.id, 18, p.name)).join('')}</div>
+<button type="button" class="sl" data-act="search"${v === 'search' ? ' aria-current="page"' : ''}>${icon('search')}Search</button>
 ${NAV.map(([k, l, ic]) => `<button type="button" class="sl" data-act="nav" data-v="${k}"${v === k ? ' aria-current="page"' : ''}>${icon(ic)}${l}${cntHtml(C[k])}</button>`).join('')}
 <div class="sh"><span>Lists</span><button type="button" data-act="new-list" aria-label="New list">${icon('plus')}</button></div>
 ${lists().map(l => `<button type="button" class="sl" data-act="open-list" data-id="${l.id}">${icon(isGroceryList(l) ? 'cart' : 'list')}${esc(l.title)}<small>${countOf(l) || ''}</small></button>`).join('')}
@@ -23,7 +24,7 @@ ${[['reset', 'Sunday reset', 'reset'], ['activity', 'Activity', 'activity'], ['f
  const inMore = !['today', 'calendar', 'tasks', 'lists'].includes(v);
  const moreLate = C.house[0] + C.money[0];
  $('dock').innerHTML = dockNav.map(([k, l, ic]) => { const b = k === 'tasks' ? C.tasks[0] : k === 'more' ? moreLate : 0; return `<button type="button" data-act="nav" data-v="${k}"${v === k || (k === 'more' && inMore) ? ' aria-current="page"' : ''}><span class="pill">${icon(ic)}${b ? `<i class="bub" aria-label="${b} late">${b}</i>` : ''}</span>${l}</button>`; }).join('');
- return `<div class="top"><span class="sy">${sync}</span><span class="r"><span>${esc(dayLabel(today()))}, ${esc(shortDate(today()))}</span><span class="thtop">${themeBtn()}</span></span></div>`;
+ return `<div class="top"><span class="sy">${sync}</span><span class="r"><span>${esc(dayLabel(today()))}, ${esc(shortDate(today()))}</span><button type="button" class="tsearch" data-act="search" aria-label="Search">${icon('search', 20)}</button><span class="thtop">${themeBtn()}</span></span></div>`;
 }
 function whoFilter() {
  return `<div class="seg" role="group" aria-label="Show things for"><button type="button" data-act="who" data-id="all" aria-pressed="${U.who === 'all'}">Everyone</button>${HOME.people.map(p => `<button type="button" data-act="who" data-id="${esc(p.id)}" aria-pressed="${U.who === p.id}">${shape(p.id, 16)}${esc(p.id === ME ? 'Me' : p.name)}</button>`).join('')}</div>`;
@@ -36,8 +37,8 @@ function card(x, o = {}) {
  const r = x.r, t = today();
  const late = o.late;
  if (x.k === 'event') return `<li class="card ${whoCls(r.who)}"><span class="time">${r.start ? esc(hm(r.start)) : 'All<small>day</small>'}${r.end && r.start ? `<small>${esc(hm(r.end))}</small>` : ''}</span><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub">${esc(whoText(r.who))}${r.repeat ? ' · repeats ' + esc(r.repeat) : ''}${r.where ? ' · ' + esc(r.where) : ''} ${linkBadge(r)}</span></button>${shapes(r.who, 20)}</li>`;
- if (x.k === 'task') return `<li class="card ${whoCls(r.who)}${r.done ? ' done' : ''}"><button type="button" class="tick" data-act="task-tick" data-id="${r.id}" aria-label="${r.done ? 'Undo' : 'Done'}: ${esc(r.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub${late ? ' late' : ''}">${r.done ? 'Done' + (r.doneBy ? ' by ' + esc(pName(r.doneBy)) : '') : r.due ? (late ? 'Late since ' : '') + esc(dayLabel(r.due)) + (r.time ? ' ' + esc(hm(r.time)) : '') : 'No date'} · ${esc(whoText(r.who))} ${projChip(r.project)} ${linkBadge(r)}</span>${late ? `<span class="minis"><button type="button" class="mini" data-act="task-snooze" data-id="${r.id}" data-n="1">Tomorrow</button><button type="button" class="mini" data-act="task-snooze" data-id="${r.id}" data-n="7">Next week</button></span>` : ''}</button>${shapes(r.who, 20)}</li>`;
- if (x.k === 'routine') return `<li class="card ${whoCls(r.who)}"><button type="button" class="tick" data-act="routine-done" data-id="${r.id}" aria-label="Done: ${esc(r.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub${late ? ' late' : ''}">${late ? 'Late since ' + esc(shortDate(r.next)) : r.next ? 'Next ' + esc(dayLabel(r.next)) : 'No date'} · every ${esc(r.every)} ${esc(r.unit)}${r.area ? ' · ' + esc(r.area) : ''}${r.lastDone ? ' · last ' + esc(shortDate(r.lastDone)) + (r.lastBy ? ' by ' + esc(pName(r.lastBy)) : '') : ''}</span>${late ? `<span class="minis"><button type="button" class="mini" data-act="routine-snooze" data-id="${r.id}">Push a week</button></span>` : ''}</button>${shapes(r.who, 20)}</li>`;
+ if (x.k === 'task') return `<li class="card ${whoCls(r.who)}${r.done ? ' done' : ''}"><button type="button" class="tick" data-act="task-tick" data-id="${r.id}" aria-label="${r.done ? 'Undo' : 'Done'}: ${esc(r.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub${late ? ' late' : ''}">${r.done ? 'Done' + (r.doneBy ? ' by ' + esc(pName(r.doneBy)) : '') : r.due ? (late ? 'Late since ' : '') + esc(dayLabel(r.due)) + (r.time ? ' ' + esc(hm(r.time)) : '') + (r.every ? ' · ' + esc(everyText(r)) : '') : 'No date'} · ${esc(whoText(r.who))} ${projChip(r.project)} ${linkBadge(r)}</span></button>${shapes(r.who, 20)}${late ? `<span class="minis"><button type="button" class="mini" data-act="task-snooze" data-id="${r.id}" data-n="1">Tomorrow</button><button type="button" class="mini" data-act="task-snooze" data-id="${r.id}" data-n="7">Next week</button></span>` : ''}</li>`;
+ if (x.k === 'routine') return `<li class="card ${whoCls(r.who)}"><button type="button" class="tick" data-act="routine-done" data-id="${r.id}" aria-label="Done: ${esc(r.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub${late ? ' late' : ''}">${late ? 'Late since ' + esc(shortDate(r.next)) : r.next ? 'Next ' + esc(dayLabel(r.next)) : 'No date'} · every ${esc(r.every)} ${esc(r.unit)}${r.area ? ' · ' + esc(r.area) : ''}${r.lastDone ? ' · last ' + esc(shortDate(r.lastDone)) + (r.lastBy ? ' by ' + esc(pName(r.lastBy)) : '') : ''}</span></button>${shapes(r.who, 20)}${late ? `<span class="minis"><button type="button" class="mini" data-act="routine-snooze" data-id="${r.id}">Push a week</button></span>` : ''}</li>`;
  if (x.k === 'bill') return `<li class="card ${whoCls(r.who)}${r.paidFor ? ' done' : ''}"><button type="button" class="tick" data-act="bill-paid" data-id="${r.id}" aria-label="Paid: ${esc(r.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub${late ? ' late' : ''}">${r.paidFor ? 'Paid' : r.due ? (late ? 'Late since ' : 'Due ') + esc(dayLabel(r.due)) : 'No date'}${r.repeat ? ' · ' + esc(BILLREP[r.repeat].toLowerCase()) : ''} ${r.autopay ? '<span class="badge">Autopay</span>' : ''} ${linkBadge(r)}</span></button><span class="amt">${money(r.amount)}</span></li>`;
  if (x.k === 'goal') return `<li class="card ${areaCls(r.category)}"><button type="button" class="tick" data-act="goal-done" data-id="${r.id}" aria-label="Done: ${esc(r.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub${r.due < t ? ' late' : ''}">${icon('flag', 14)} Goal deadline · ${esc(r.category || '')}</span></button>${shapes(r.who, 20)}</li>`;
  if (x.k === 'trip') return `<li class="card p0"><span class="kind">${icon('plane')}</span><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub">${o.day === r.start ? 'Trip starts' : o.day === r.end ? 'Trip ends' : 'On the trip'}${r.where ? ' · ' + esc(r.where) : ''}</span></button></li>`;
@@ -51,6 +52,8 @@ function habitCard(g) {
 
 /* ================= quick capture ================= */
 const DOWS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+// What events can do, of all the ways a task can repeat.
+const EVENTREP = { '1 weeks': 'weekly', '2 weeks': 'biweekly', '1 months': 'monthly', '1 years': 'yearly' };
 function parseCapture(raw, noList) {
  let s = ' ' + String(raw || '').trim() + ' ', date = '', time = '', list = null, kind = null;
  const t = today(), cut = re => { s = s.replace(re, ' '); };
@@ -58,6 +61,11 @@ function parseCapture(raw, noList) {
  if ((m = /\s(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?=[\s,.]|$)/i.exec(s))) { let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; time = pad(h) + ':' + pad(+(m[2] || 0)); cut(m[0]); }
  else if ((m = /\s(?:at\s+)?(noon|midday)\b/i.exec(s))) { time = '12:00'; cut(m[0]); }
  else if ((m = /\sat\s+(\d{1,2}):(\d{2})\b/i.exec(s))) { time = pad(+m[1]) + ':' + m[2]; cut(m[0]); }
+ // "every Thursday", "every other week", "every 3 months"
+ let every = 0, unit = '';
+ if ((m = /\severy\s+(other\s+|second\s+|\d{1,2}\s+)?(day|week|month|year)s?\b/i.exec(s))) { every = m[1] ? parseInt(m[1], 10) || 2 : 1; unit = m[2].toLowerCase() + 's'; cut(m[0]); }
+ else if ((m = /\severy\s+(other\s+|second\s+)?(?=(sun|mon|tue|wed|thu|fri|sat)(day|nesday|rsday|urday|sday)?s?\b)/i.exec(s))) { every = m[1] ? 2 : 1; unit = 'weeks'; s = s.replace(m[0], ' ').replace(/\b((?:sun|mon|tues|wednes|thurs|fri|satur)day)s\b/i, '$1'); }
+ if (every > 99) { every = 0; unit = ''; }
  if ((m = /\s(today|tonight)\b/i.exec(s))) { date = t; if (/tonight/i.test(m[1]) && !time) time = '19:00'; cut(m[0]); }
  else if ((m = /\s(tomorrow|tmrw|tmr)\b/i.exec(s))) { date = addDays(t, 1); cut(m[0]); }
  else if ((m = /\s(?:on\s+)?(next\s+)?(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?\b/i.exec(s))) { const dow = DOWS.indexOf(m[2].slice(0, 3).toLowerCase()); let n = (dow - new Date().getDay() + 7) % 7; if (n === 0) n = 7; if (m[1]) n += n < 7 ? 7 : 0; date = addDays(t, n); cut(m[0]); }
@@ -67,11 +75,12 @@ function parseCapture(raw, noList) {
  if (!noList) for (const l of lists()) { const re = new RegExp('\\s(?:to|for|on|at)\\s+(?:the\\s+)?' + l.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\s+list)?\\b', 'i'); if (re.test(s)) { list = l; s = s.replace(re, ' '); break; } }
  if (!noList && (m = /^\s*(we('re| are)\s+out of|we('re| are)\s+low on|out of|low on|buy|need to buy|need|pick up|add)\s+/i.exec(s))) { if (!list) list = /^\s*add/i.test(m[0]) ? null : groceryList(); if (list || !/^\s*add/i.test(m[0])) cut(m[0]); }
  // A time with no day means today ("call mom at 3pm"), so reminders know when to fire.
- if (time && !date) date = t;
+ if ((time || every) && !date) date = t;
  let title = s.replace(/\s+/g, ' ').trim().replace(/^[,.\-–]+|[,.\-–]+$/g, '').trim();
  title = title.charAt(0).toUpperCase() + title.slice(1);
- kind = list ? 'item' : time ? 'event' : 'task';
- return { title, date, time, list, kind };
+ const repeat = EVENTREP[every + ' ' + unit] || '';
+ kind = list ? 'item' : time && (!every || repeat) ? 'event' : 'task';
+ return { title, date, time, list, kind, every, unit, repeat, dates: { due: date, time, every, unit, from: every ? date : '' } };
 }
 function captureBox(id) {
  return `<form data-form="capture" autocomplete="off" class="capbox"><div class="capture"><label class="vh" for="${id}">Add anything</label><input type="text" id="${id}" name="t" placeholder="Add anything: “Dentist Tue 3pm”, “out of coffee”" enterkeyhint="done"><button type="submit" class="btn primary">Add</button></div><div class="cprev" id="${id}-prev" aria-live="polite"></div></form>`;
@@ -82,16 +91,16 @@ function capPreview(inp) {
  const p = parseCapture(v); const k = U.cap.kind || p.kind;
  const when = p.date ? dayLabel(p.date) + (p.time ? ' ' + hm(p.time) : '') : p.time ? 'Today ' + hm(p.time) : '';
  const kinds = [['task', 'Task'], ['event', 'Event'], ['item', 'List'], ['page', 'Note']];
- box.innerHTML = `<span>Adds:</span>${kinds.map(([x, l]) => `<button type="button" data-act="cap-kind" data-id="${x}" aria-pressed="${k === x}">${l}</button>`).join('')}<span>“${esc(p.title || '…')}”${k === 'item' ? ' to ' + esc((p.list || groceryList() || { title: 'a list' }).title) : when ? ' · ' + esc(when) : ''}</span>`;
+ box.innerHTML = `<span>Adds:</span>${kinds.map(([x, l]) => `<button type="button" data-act="cap-kind" data-id="${x}" aria-pressed="${k === x}">${l}</button>`).join('')}<span>“${esc(p.title || '…')}”${k === 'item' ? ' to ' + esc((p.list || groceryList() || { title: 'a list' }).title) : when ? ' · ' + esc(when) + (p.every && (k === 'task' || (k === 'event' && p.repeat)) ? ', ' + esc(everyText(p)) : '') : ''}</span>`;
 }
 function doCapture(inp) {
  const v = inp.value.trim(); if (!v) return;
  const p = parseCapture(v); const k = U.cap.kind || p.kind;
  if (!p.title) return;
  if (k === 'item') { const l = p.list || groceryList(); if (!l) { toast('Make a list first.'); return; } put({ id: uid('it'), type: 'item', list: l.id, title: p.title, done: false, order: Date.now(), qty: '', section: guessSection(p.title) }, 'added'); toast('Added to ' + l.title); }
- else if (k === 'event') { const d = p.date || today(); put({ id: uid('ev'), type: 'event', title: p.title, date: d, start: p.time, end: '', who: U.who === 'all' ? [] : [U.who], repeat: '', where: '', notes: '', links: [] }, 'added'); toast('Added to the calendar, ' + dayLabel(d)); }
+ else if (k === 'event') { const d = p.date || today(); put({ id: uid('ev'), type: 'event', title: p.title, date: d, start: p.time, end: '', who: U.who === 'all' ? [] : [U.who], repeat: p.repeat, where: '', notes: '', links: [] }, 'added'); toast('Added to the calendar, ' + dayLabel(d)); }
  else if (k === 'page') { put({ id: uid('pg'), type: 'page', title: p.title, body: '', icon: 'page', links: [] }, 'added'); toast('Page created'); }
- else { put({ id: uid('tk'), type: 'task', title: p.title, due: p.date, time: p.time, who: U.who === 'all' ? [me()] : [U.who], done: false, links: [], notes: '' }, 'added'); toast('Task added' + (p.date ? ' for ' + dayLabel(p.date) : '')); }
+ else { put({ id: uid('tk'), type: 'task', title: p.title, ...p.dates, who: U.who === 'all' ? [me()] : [U.who], done: false, links: [], notes: '' }, 'added'); toast('Task added' + (p.date ? ' for ' + dayLabel(p.date) : '')); }
  inp.value = ''; U.cap.kind = null; capPreview(inp);
 }
 
@@ -179,7 +188,7 @@ function viewTasks() {
  const groups = [['Late', open.filter(k => k.due && k.due < t), true], ['Today', open.filter(k => k.due === t)], ['This week', open.filter(k => k.due > t && k.due <= wkEnd)], ['Later', open.filter(k => k.due > wkEnd)], ['No date', open.filter(k => !k.due)]];
  const ps = projects().filter(p => tasks().some(k => k.project === p.id));
  return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Tasks</h1><button type="button" class="btn sm primary" data-act="new-task">${icon('plus', 16)} Task</button></div>
-<p class="lede">${open.length} open${groups[0][1].length ? ` · <span class="late">${groups[0][1].length} late</span>` : ''} · ${done.filter(k => k.doneAt && Date.now() - k.doneAt < 7 * 864e5).length} done this week</p>
+<p class="lede">${open.length} open${groups[0][1].length ? ` · <span class="late">${groups[0][1].length} late</span>` : ''} · ${done.filter(k => k.doneAt && Date.now() - k.doneAt < 7 * 864e5).length + list.filter(k => k.every && k.lastDone && diffDays(today(), k.lastDone) < 7).length} done this week</p>
 ${whoFilter()}
 ${ps.length ? `<div class="seg" role="group" aria-label="Project"><button type="button" data-act="task-proj" data-id="" aria-pressed="${!pf}">All projects</button>${ps.map(p => `<button type="button" data-act="task-proj" data-id="${p.id}" aria-pressed="${pf === p.id}">${icon('project', 16)}${esc(p.title)}</button>`).join('')}</div>` : ''}
 <form data-form="task-inline" autocomplete="off"><div class="inline"><label for="newtask" class="vh">New task</label><input type="text" id="newtask" name="t" placeholder="New task… try “call plumber Friday”"><button class="btn primary" type="submit">Add</button></div></form>

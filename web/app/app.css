@@ -442,3 +442,16 @@ body.signin .shell{grid-template-columns:minmax(0,1fr)}
 .code.small{font-size:14px;font-weight:500;text-align:left}
 [hidden]{display:none!important}
 .note a{color:var(--brand);font-weight:600}
+
+/* search */
+.tsearch{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-7px -6px;border-radius:50%;color:var(--ink)}
+@media(min-width:860px){.tsearch{display:none}}
+.hit mark{background:var(--brandbg);color:inherit;border-radius:4px;padding:0 1px;margin:0 -1px}
+.tsearch{background:none;border:0;padding:0}
+.hit .snip{display:block;margin-top:2px;font-size:14px;color:var(--ink2)}
+/* "Tomorrow" and "Next week" get a row of their own, under the title */
+.card:has(>.minis){flex-wrap:wrap}
+.card .body{min-width:0}
+.card>.minis{flex:0 0 100%;margin:-4px 0 4px 60px}
+/* one line at the top of a phone */
+@media(max-width:480px){.top{flex-wrap:nowrap}.top .sy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .r{flex:none}.thtop .thbtn{font-size:0;gap:0;width:36px;padding:0;justify-content:center}}
