@@ -1,0 +1,20 @@
+name: Something is wrong
+description: Pino does something it shouldn't, or doesn't do something it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Leave out real names, addresses and other household data, also in screenshots. Security problems go in the Security tab, not here.
+  - type: textarea
+    id: what
+    attributes: { label: "What happened, and what did you expect?" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: "How can someone else see it happen?" }
+  - type: input
+    id: version
+    attributes: { label: Pino version, description: "The first line of the server's log" }
+  - type: input
+    id: device
+    attributes: { label: Device and browser, placeholder: "iPhone, from the Home Screen" }

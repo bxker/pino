@@ -1,4 +1,6 @@
-package main
+// Package server answers requests: the app's files, documents, live updates, photos,
+// notifications and signing in.
+package server
 
 import (
 	"bytes"
@@ -19,6 +21,13 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/bxker/pino/internal/account"
+	"github.com/bxker/pino/internal/backup"
+	"github.com/bxker/pino/internal/household"
+	"github.com/bxker/pino/internal/push"
+	"github.com/bxker/pino/internal/statefile"
+	"github.com/bxker/pino/internal/store"
 )
 
 const maxAsset = 15 << 20
@@ -33,17 +42,18 @@ var (
 
 const csp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'"
 
-type server struct {
+// Server answers every request.
+type Server struct {
 	app      fs.FS
-	homes    *homes
-	accounts *accounts
-	push     *push
+	homes    *household.Homes
+	accounts *account.Accounts
+	push     *push.Service
 	hosts    map[string]bool
-	backups  *backups // nil when off
+	Backups  *backup.Backups // nil when off
 }
 
-func newServer(app fs.FS, hs *homes, p *push, hosts []string) *server {
-	s := &server{app: app, homes: hs, accounts: hs.accounts, push: p, hosts: map[string]bool{"localhost": true}}
+func New(app fs.FS, hs *household.Homes, p *push.Service, hosts []string) *Server {
+	s := &Server{app: app, homes: hs, accounts: hs.Accounts, push: p, hosts: map[string]bool{"localhost": true}}
 	for _, h := range hosts {
 		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
 			s.hosts[h] = true
@@ -54,7 +64,7 @@ func newServer(app fs.FS, hs *homes, p *push, hosts []string) *server {
 
 // hostOK: names the app is served under, <name>.<tailnet>.ts.net, and IP literals.
 // A rebinding attack always arrives with its own name.
-func (s *server) hostOK(host string) bool {
+func (s *Server) hostOK(host string) bool {
 	host = strings.ToLower(host)
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -87,7 +97,7 @@ func reply(w http.ResponseWriter, code int, contentType string, body []byte) {
 func text(w http.ResponseWriter, code int, body string) { reply(w, code, "text/plain", []byte(body)) }
 
 func sendJSON(w http.ResponseWriter, code int, v any) {
-	b, err := marshal(v)
+	b, err := statefile.Marshal(v)
 	if err != nil {
 		code, b = 500, []byte(`{"code":"unavailable","message":"could not encode the answer"}`)
 	}
@@ -126,7 +136,7 @@ func jsonBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool
 	return body(w, r, limit)
 }
 
-func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if p == "/healthz" {
 		text(w, 200, "ok")
@@ -159,7 +169,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case p == "/api/backup" && r.Method == http.MethodGet:
 		if _, ok := s.signedIn(w, r); ok {
-			sendJSON(w, 200, s.backups.status())
+			sendJSON(w, 200, s.Backups.Status())
 		}
 	case strings.HasPrefix(p, "/api/"):
 		// Also what a page from before accounts asks for: it needs a reload.
@@ -176,22 +186,22 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // household serves one household's data, to its members only.
-func (s *server) household(w http.ResponseWriter, r *http.Request, me session, hid, route string) {
-	h, ok := s.accounts.home(me.Account, hid)
+func (s *Server) household(w http.ResponseWriter, r *http.Request, me account.Session, hid, route string) {
+	h, ok := s.accounts.Household(me.Account, hid)
 	if !ok {
-		fail(w, errDenied)
+		fail(w, account.ErrDenied)
 		return
 	}
-	hm, err := s.homes.get(h)
+	hm, err := s.homes.Get(h)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	switch {
 	case route == "all" && r.Method == http.MethodGet:
-		sendJSON(w, 200, map[string]any{"docs": hm.all()})
+		sendJSON(w, 200, map[string]any{"docs": hm.All()})
 	case route == "events" && r.Method == http.MethodGet:
-		s.events(w, r, hm, func() bool { return s.accounts.alive(me, hid) })
+		s.events(w, r, hm, func() bool { return s.accounts.Alive(me, hid) })
 	case route == "doc":
 		s.document(w, r, me, h, hm)
 	case route == "assets" && r.Method == http.MethodPost:
@@ -201,38 +211,38 @@ func (s *server) household(w http.ResponseWriter, r *http.Request, me session, h
 	}
 }
 
-func (s *server) document(w http.ResponseWriter, r *http.Request, me session, h household, hm *home) {
+func (s *Server) document(w http.ResponseWriter, r *http.Request, me account.Session, h account.Household, hm *household.Home) {
 	dp := r.URL.Query().Get("path")
-	if !validDoc(dp) {
+	if !store.ValidPath(dp) {
 		refuse(w, 400, "invalid_argument", "bad document path")
 		return
 	}
 	switch r.Method {
 	case http.MethodPut:
-		raw, ok := jsonBody(w, r, maxDoc+1024)
+		raw, ok := jsonBody(w, r, store.MaxDoc+1024)
 		if !ok {
 			return
 		}
-		data, err := object(raw)
+		data, err := store.Object(raw)
 		if err != nil {
 			refuse(w, 400, "invalid_argument", err.Error())
 			return
 		}
-		if len(data) > maxDoc {
+		if len(data) > store.MaxDoc {
 			refuse(w, 400, "invalid_argument", "document over 256 KiB")
 			return
 		}
-		before, t, err := hm.put(dp, data)
+		before, t, err := hm.Put(dp, data)
 		if err != nil {
 			refuse(w, 507, "quota_exceeded", err.Error())
 			return
 		}
 		if strings.HasPrefix(dp, "log/") {
-			s.push.onLog(h, me.Account, data, before)
+			s.push.OnLog(h, me.Account, data, before)
 		}
 		sendJSON(w, 200, map[string]any{"ok": true, "t": t})
 	case http.MethodDelete:
-		hm.remove(dp)
+		hm.Remove(dp)
 		sendJSON(w, 200, map[string]bool{"ok": true})
 	default:
 		refuse(w, 405, "invalid_argument", "method")
@@ -241,13 +251,13 @@ func (s *server) document(w http.ResponseWriter, r *http.Request, me session, h 
 
 // events streams a household's changes for as long as allowed says so: it is asked before
 // every message, so signing a device out or removing a member takes effect at once.
-func (s *server) events(w http.ResponseWriter, r *http.Request, hm *home, allowed func() bool) {
+func (s *Server) events(w http.ResponseWriter, r *http.Request, hm *household.Home, allowed func() bool) {
 	rc := http.NewResponseController(w)
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no")
-	updates, stop := hm.subscribe()
+	updates, stop := hm.Subscribe()
 	defer stop()
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()
@@ -278,9 +288,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, hm *home, allowe
 	}
 }
 
-func (s *server) pushRoute(w http.ResponseWriter, r *http.Request, me session, route string) {
+func (s *Server) pushRoute(w http.ResponseWriter, r *http.Request, me account.Session, route string) {
 	if route == "key" && r.Method == http.MethodGet {
-		sendJSON(w, 200, map[string]string{"key": s.push.publicKey})
+		sendJSON(w, 200, map[string]string{"key": s.push.PublicKey})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -292,8 +302,8 @@ func (s *server) pushRoute(w http.ResponseWriter, r *http.Request, me session, r
 		return
 	}
 	var in struct {
-		Endpoint     string        `json:"endpoint"`
-		Subscription *subscription `json:"subscription"`
+		Endpoint     string             `json:"endpoint"`
+		Subscription *push.Subscription `json:"subscription"`
 		Prefs        *struct {
 			Reminders *bool `json:"reminders"`
 			Changes   *bool `json:"changes"`
@@ -308,23 +318,23 @@ func (s *server) pushRoute(w http.ResponseWriter, r *http.Request, me session, r
 	}
 	// An endpoint is known only to its own browser, but one person's device can be signed in
 	// as someone else later: until it subscribes again, it isn't theirs.
-	d, known := s.push.find(in.Endpoint)
+	d, known := s.push.Find(in.Endpoint)
 	mine := known && d.Account == me.Account && d.Session == me.ID
 	switch route {
 	case "subscribe":
-		pr := prefs{true, true}
+		pr := push.Prefs{Reminders: true, Changes: true}
 		if in.Prefs != nil {
 			pr.Reminders = in.Prefs.Reminders == nil || *in.Prefs.Reminders
 			pr.Changes = in.Prefs.Changes == nil || *in.Prefs.Changes
 		}
-		if in.Subscription == nil || !s.push.subscribe(*in.Subscription, me, pr) {
+		if in.Subscription == nil || !s.push.Subscribe(*in.Subscription, me, pr) {
 			refuse(w, 400, "invalid_argument", "not a push subscription this server can use")
 			return
 		}
 		sendJSON(w, 200, map[string]any{"ok": true, "prefs": pr})
 	case "unsubscribe":
 		if known {
-			s.push.unsubscribe(in.Endpoint)
+			s.push.Unsubscribe(in.Endpoint)
 		}
 		sendJSON(w, 200, map[string]bool{"ok": true})
 	case "status":
@@ -338,7 +348,7 @@ func (s *server) pushRoute(w http.ResponseWriter, r *http.Request, me session, r
 			refuse(w, 404, "not_found", "notifications are off on this device")
 			return
 		}
-		res := s.push.test(r.Context(), d)
+		res := s.push.Test(r.Context(), d)
 		code := 200
 		if res.Status < 200 || res.Status >= 300 {
 			code = 502
@@ -349,7 +359,7 @@ func (s *server) pushRoute(w http.ResponseWriter, r *http.Request, me session, r
 	}
 }
 
-func (s *server) upload(w http.ResponseWriter, r *http.Request, hm *home) {
+func (s *Server) upload(w http.ResponseWriter, r *http.Request, hm *household.Home) {
 	ct := contentType(r)
 	ext, ok := imageExt[ct]
 	if !ok {
@@ -367,9 +377,9 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request, hm *home) {
 	var rnd [16]byte
 	rand.Read(rnd[:])
 	id := hex.EncodeToString(rnd[:])
-	err := os.MkdirAll(hm.assets, 0o755)
+	err := os.MkdirAll(hm.Assets, 0o755)
 	if err == nil {
-		err = writeAtomic(filepath.Join(hm.assets, id+ext), b, 0o644)
+		err = statefile.WriteAtomic(filepath.Join(hm.Assets, id+ext), b, 0o644)
 	}
 	if err != nil {
 		log.Println("photo not saved:", err)
@@ -380,16 +390,16 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request, hm *home) {
 }
 
 // blob serves a photo from any of the person's households.
-func (s *server) blob(w http.ResponseWriter, me session, id string) {
+func (s *Server) blob(w http.ResponseWriter, me account.Session, id string) {
 	if blobID.MatchString(id) {
-		for _, m := range s.accounts.me(me).Households {
-			h, _ := s.accounts.home(me.Account, m.ID)
-			hm, err := s.homes.get(h)
+		for _, m := range s.accounts.Profile(me).Households {
+			h, _ := s.accounts.Household(me.Account, m.ID)
+			hm, err := s.homes.Get(h)
 			if err != nil {
 				continue
 			}
 			for ct, ext := range imageExt {
-				b, err := os.ReadFile(filepath.Join(hm.assets, id+ext))
+				b, err := os.ReadFile(filepath.Join(hm.Assets, id+ext))
 				if err != nil {
 					continue
 				}
@@ -407,7 +417,7 @@ func (s *server) blob(w http.ResponseWriter, me session, id string) {
 
 // static serves the app's own files. index.html gets the parts that only apply when
 // self-hosted: the manifest, the Home Screen icon and signing in, which then loads the rest.
-func (s *server) static(w http.ResponseWriter, name string) {
+func (s *Server) static(w http.ResponseWriter, name string) {
 	if name == "" {
 		name = "index.html"
 	}

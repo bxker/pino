@@ -1,4 +1,16 @@
-package main
+// Package push sends notifications to phones and browsers.
+//
+// Web push: VAPID keys, subscriptions, message encryption (RFC 8291, aes128gcm) and
+// sending. What gets sent, in the server's time zone (TZ):
+//   - events with a start time: at the event's reminder (default 10 minutes before)
+//   - tasks with a due time: at that time
+//   - a morning summary at 8:00: all-day events, tasks, bills and house jobs due today
+//   - "changes by others": what another person added or finished, gathered for a minute
+//
+// Items with people assigned go only to those people's devices; unassigned items go to
+// everyone. A device belongs to whoever is signed in on it, and gets notifications from each
+// of their households. A device that was signed out, or whose owner left, gets nothing.
+package push
 
 import (
 	"bytes"
@@ -11,7 +23,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -29,25 +40,20 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/bxker/pino/internal/account"
+	"github.com/bxker/pino/internal/b64"
+	"github.com/bxker/pino/internal/household"
+	"github.com/bxker/pino/internal/reminder"
+	"github.com/bxker/pino/internal/statefile"
 )
 
-// Web push: VAPID keys, subscriptions, message encryption (RFC 8291, aes128gcm) and
-// sending. What gets sent, in the server's time zone (TZ):
-//   - events with a start time: at the event's reminder (default 10 minutes before)
-//   - tasks with a due time: at that time
-//   - a morning summary at 8:00: all-day events, tasks, bills and house jobs due today
-//   - "changes by others": what another person added or finished, gathered for a minute
-//
-// Items with people assigned go only to those people's devices; unassigned items go to
-// everyone. A device belongs to whoever is signed in on it, and gets notifications from each
-// of their households. A device that was signed out, or whose owner left, gets nothing.
-
-type prefs struct {
+type Prefs struct {
 	Reminders bool `json:"reminders"`
 	Changes   bool `json:"changes"`
 }
 
-type subscription struct {
+type Subscription struct {
 	Endpoint string `json:"endpoint"`
 	Keys     struct {
 		P256dh string `json:"p256dh"`
@@ -55,23 +61,23 @@ type subscription struct {
 	} `json:"keys"`
 }
 
-// device is a subscription as kept in push.json.
-type device struct {
-	subscription
+// Device is a subscription as kept in push.json.
+type Device struct {
+	Subscription
 	Account string `json:"account"` // empty on devices from before accounts, which get nothing
 	Session string `json:"session"`
-	Prefs   prefs  `json:"prefs"`
+	Prefs   Prefs  `json:"prefs"`
 	Created int64  `json:"created"`
 }
 
 // target is a device, seen from one household.
 type target struct {
-	device
-	contact
+	Device
+	to account.Contact
 }
 
 func (t target) isFor(who []string) bool {
-	return len(who) == 0 || t.person == "" || slices.Contains(who, t.person)
+	return len(who) == 0 || t.to.Person == "" || slices.Contains(who, t.to.Person)
 }
 
 type message struct {
@@ -81,18 +87,18 @@ type message struct {
 	URL   string `json:"url"`
 }
 
-type result struct {
+type Result struct {
 	Status int    `json:"status"`
 	Error  string `json:"error,omitempty"`
 }
 
-type push struct {
-	publicKey string
+type Service struct {
+	PublicKey string
 	key       *ecdsa.PrivateKey
 	subject   string
-	homes     *homes
+	homes     *household.Homes
 	client    *http.Client
-	file      *stateFile
+	file      *statefile.File
 	gather    time.Duration // how long changes by others are collected
 
 	mu      sync.Mutex
@@ -102,7 +108,7 @@ type push struct {
 }
 
 type pushState struct {
-	Subs    []device         `json:"subs"`
+	Subs    []Device         `json:"subs"`
 	Sent    map[string]int64 `json:"sent"` // notice key -> when (ms)
 	LastRun int64            `json:"lastRun"`
 }
@@ -112,15 +118,15 @@ type token struct {
 	exp   time.Time
 }
 
-func openPush(dir, subject string, hs *homes) (*push, error) {
-	p := &push{subject: subject, homes: hs, gather: time.Minute, tokens: map[string]token{}, pending: map[author][]logEntry{},
+func Open(dir, subject string, hs *household.Homes) (*Service, error) {
+	p := &Service{subject: subject, homes: hs, gather: time.Minute, tokens: map[string]token{}, pending: map[author][]logEntry{},
 		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-	p.file = newStateFile(filepath.Join(dir, "push.json"), 0o600, func() ([]byte, error) {
+	p.file = statefile.New(filepath.Join(dir, "push.json"), 0o600, func() ([]byte, error) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		return marshal(p.st)
+		return statefile.Marshal(p.st)
 	})
-	raw, err := os.ReadFile(p.file.path)
+	raw, err := p.file.Read()
 	if err == nil {
 		err = json.Unmarshal(raw, &p.st)
 	}
@@ -128,7 +134,7 @@ func openPush(dir, subject string, hs *homes) (*push, error) {
 		return nil, fmt.Errorf("push.json unreadable: %w", err)
 	}
 	if p.st.Subs == nil {
-		p.st.Subs = []device{}
+		p.st.Subs = []Device{}
 	}
 	if p.st.Sent == nil {
 		p.st.Sent = map[string]int64{}
@@ -140,24 +146,13 @@ func openPush(dir, subject string, hs *homes) (*push, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.publicKey = b64(pub.Bytes())
+	p.PublicKey = b64.Encode(pub.Bytes())
 	return p, nil
 }
 
-func (p *push) flush() error { return p.file.flush() }
+func (p *Service) Flush() error { return p.file.Flush() }
 
 /* ---------- keys and tokens ---------- */
-
-func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
-
-func unb64(s string) []byte {
-	s = strings.TrimRight(strings.NewReplacer("+", "-", "/", "_").Replace(s), "=")
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return nil
-	}
-	return b
-}
 
 // vapidKey loads the key pair that identifies this server to push services, or makes it on
 // first start. A new pair would silently cut off every subscribed device, so an
@@ -179,12 +174,12 @@ func vapidKey(path string) (*ecdsa.PrivateKey, error) {
 		if err != nil {
 			return nil, err
 		}
-		f.JWK = jwk{"EC", "P-256", b64(k.X.FillBytes(make([]byte, 32))), b64(k.Y.FillBytes(make([]byte, 32))), b64(k.D.FillBytes(make([]byte, 32)))}
-		b, err := marshal(f)
+		f.JWK = jwk{"EC", "P-256", b64.Encode(k.X.FillBytes(make([]byte, 32))), b64.Encode(k.Y.FillBytes(make([]byte, 32))), b64.Encode(k.D.FillBytes(make([]byte, 32)))}
+		b, err := statefile.Marshal(f)
 		if err != nil {
 			return nil, err
 		}
-		return k, writeAtomic(path, b, 0o600)
+		return k, statefile.WriteAtomic(path, b, 0o600)
 	}
 	if err != nil {
 		return nil, err
@@ -192,7 +187,7 @@ func vapidKey(path string) (*ecdsa.PrivateKey, error) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, err
 	}
-	d, x, y := unb64(f.JWK.D), unb64(f.JWK.X), unb64(f.JWK.Y)
+	d, x, y := b64.Decode(f.JWK.D), b64.Decode(f.JWK.X), b64.Decode(f.JWK.Y)
 	priv, err := ecdh.P256().NewPrivateKey(d)
 	if err != nil {
 		return nil, err
@@ -204,24 +199,24 @@ func vapidKey(path string) (*ecdsa.PrivateKey, error) {
 }
 
 // token is the signed JWT (ES256) a push service checks, reused until near its end.
-func (p *push) token(aud string) (string, error) {
+func (p *Service) token(aud string) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if t := p.tokens[aud]; time.Until(t.exp) > time.Hour {
 		return t.value, nil
 	}
 	exp := time.Now().Add(12 * time.Hour)
-	claims, err := marshal(map[string]any{"aud": aud, "exp": exp.Unix(), "sub": p.subject})
+	claims, err := statefile.Marshal(map[string]any{"aud": aud, "exp": exp.Unix(), "sub": p.subject})
 	if err != nil {
 		return "", err
 	}
-	unsigned := b64([]byte(`{"typ":"JWT","alg":"ES256"}`)) + "." + b64(claims)
+	unsigned := b64.Encode([]byte(`{"typ":"JWT","alg":"ES256"}`)) + "." + b64.Encode(claims)
 	sum := sha256.Sum256([]byte(unsigned))
 	r, s, err := ecdsa.Sign(rand.Reader, p.key, sum[:])
 	if err != nil {
 		return "", err
 	}
-	v := unsigned + "." + b64(append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...))
+	v := unsigned + "." + b64.Encode(append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...))
 	p.tokens[aud] = token{v, exp}
 	return v, nil
 }
@@ -237,8 +232,8 @@ func mac(key []byte, parts ...[]byte) []byte {
 }
 
 func encrypt(payload []byte, p256dh, auth string) ([]byte, error) {
-	secret := unb64(auth)
-	theirs, err := ecdh.P256().NewPublicKey(unb64(p256dh))
+	secret := b64.Decode(auth)
+	theirs, err := ecdh.P256().NewPublicKey(b64.Decode(p256dh))
 	if err != nil || len(secret) != 16 {
 		return nil, errors.New("bad subscription keys")
 	}
@@ -283,12 +278,12 @@ func okEndpoint(s string) bool {
 
 var notTopic = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 
-func (p *push) send(ctx context.Context, d device, m message, urgency string) result {
-	fail := func(err error) result {
+func (p *Service) send(ctx context.Context, d Device, m message, urgency string) Result {
+	fail := func(err error) Result {
 		log.Println("push: send error", err)
-		return result{Error: err.Error()}
+		return Result{Error: err.Error()}
 	}
-	payload, err := marshal(m)
+	payload, err := statefile.Marshal(m)
 	if err != nil {
 		return fail(err)
 	}
@@ -312,10 +307,10 @@ func (p *push) send(ctx context.Context, d device, m message, urgency string) re
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("TTL", "86400")
 	req.Header.Set("Urgency", urgency)
-	req.Header.Set("Authorization", "vapid t="+jwt+", k="+p.publicKey)
+	req.Header.Set("Authorization", "vapid t="+jwt+", k="+p.PublicKey)
 	if topic := notTopic.ReplaceAllString(m.Tag, ""); topic != "" {
 		if len(topic) > 32 {
-			topic = hash(topic)[:32]
+			topic = account.Hash(topic)[:32]
 		}
 		req.Header.Set("Topic", topic)
 	}
@@ -331,19 +326,19 @@ func (p *push) send(ctx context.Context, d device, m message, urgency string) re
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 200))
 	switch {
 	case res.StatusCode == 404 || res.StatusCode == 410:
-		p.unsubscribe(d.Endpoint)
+		p.Unsubscribe(d.Endpoint)
 		log.Println("push: subscription gone, removed")
 	case res.StatusCode >= 300:
 		log.Printf("push: send failed %d %q", res.StatusCode, b)
 	default:
 		b = nil
 	}
-	return result{res.StatusCode, strings.ToValidUTF8(string(b), "")}
+	return Result{res.StatusCode, strings.ToValidUTF8(string(b), "")}
 }
 
 /* ---------- subscriptions ---------- */
 
-func (p *push) find(endpoint string) (device, bool) {
+func (p *Service) Find(endpoint string) (Device, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, d := range p.st.Subs {
@@ -351,34 +346,34 @@ func (p *push) find(endpoint string) (device, bool) {
 			return d, true
 		}
 	}
-	return device{}, false
+	return Device{}, false
 }
 
 // targets lists the devices a household's notifications may go to.
-func (p *push) targets(hid string, wanted func(prefs) bool) []target {
-	reach := p.homes.accounts.reach(hid)
+func (p *Service) targets(hid string, wanted func(Prefs) bool) []target {
+	reach := p.homes.Accounts.Reach(hid)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var out []target
 	for _, d := range p.st.Subs {
-		if c, ok := reach[d.Session]; ok && c.account == d.Account && wanted(d.Prefs) {
+		if c, ok := reach[d.Session]; ok && c.Account == d.Account && wanted(d.Prefs) {
 			out = append(out, target{d, c})
 		}
 	}
 	return out
 }
 
-func (p *push) subscribe(s subscription, by session, pr prefs) bool {
+func (p *Service) Subscribe(s Subscription, by account.Session, pr Prefs) bool {
 	if !okEndpoint(s.Endpoint) {
 		return false
 	}
 	if _, err := encrypt([]byte("x"), s.Keys.P256dh, s.Keys.Auth); err != nil {
 		return false
 	}
-	d := device{subscription: s, Account: by.Account, Session: by.ID, Prefs: pr, Created: time.Now().UnixMilli()}
+	d := Device{Subscription: s, Account: by.Account, Session: by.ID, Prefs: pr, Created: time.Now().UnixMilli()}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	kept := []device{}
+	kept := []Device{}
 	for _, old := range p.st.Subs {
 		if old.Endpoint == s.Endpoint {
 			d.Created = old.Created
@@ -388,24 +383,24 @@ func (p *push) subscribe(s subscription, by session, pr prefs) bool {
 	}
 	kept = append(kept, d)
 	p.st.Subs = kept[max(0, len(kept)-200):]
-	p.file.changed()
+	p.file.Changed()
 	return true
 }
 
-func (p *push) unsubscribe(endpoint string) {
+func (p *Service) Unsubscribe(endpoint string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.st.Subs = slices.DeleteFunc(slices.Clone(p.st.Subs), func(d device) bool { return d.Endpoint == endpoint })
-	p.file.changed()
+	p.st.Subs = slices.DeleteFunc(slices.Clone(p.st.Subs), func(d Device) bool { return d.Endpoint == endpoint })
+	p.file.Changed()
 }
 
-func (p *push) test(ctx context.Context, d device) result {
+func (p *Service) Test(ctx context.Context, d Device) Result {
 	return p.send(ctx, d, message{"Pino", "Notifications are on for this device.", "test", "/"}, "high")
 }
 
 /* ---------- reminders ---------- */
 
-func (p *push) run(ctx context.Context) {
+func (p *Service) Run(ctx context.Context) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
 	for {
@@ -419,7 +414,7 @@ func (p *push) run(ctx context.Context) {
 }
 
 // tick sends what became due since the last run, at most 15 minutes back after a restart.
-func (p *push) tick(ctx context.Context, now time.Time) {
+func (p *Service) tick(ctx context.Context, now time.Time) {
 	p.mu.Lock()
 	from := time.UnixMilli(max(p.st.LastRun, now.Add(-15*time.Minute).UnixMilli()))
 	p.st.LastRun = now.UnixMilli()
@@ -429,23 +424,23 @@ func (p *push) tick(ctx context.Context, now time.Time) {
 		}
 	}
 	p.mu.Unlock()
-	p.file.changed()
-	for _, h := range p.homes.accounts.all() {
-		if targets := p.targets(h.ID, func(pr prefs) bool { return pr.Reminders }); len(targets) > 0 {
+	p.file.Changed()
+	for _, h := range p.homes.Accounts.All() {
+		if targets := p.targets(h.ID, func(pr Prefs) bool { return pr.Reminders }); len(targets) > 0 {
 			p.remind(ctx, h, targets, from, now)
 		}
 	}
-	p.file.changed()
+	p.file.Changed()
 }
 
-func (p *push) remind(ctx context.Context, h household, targets []target, from, now time.Time) {
-	hm, err := p.homes.get(h)
+func (p *Service) remind(ctx context.Context, h account.Household, targets []target, from, now time.Time) {
+	hm, err := p.homes.Get(h)
 	if err != nil {
 		log.Println("reminders:", err)
 		return
 	}
-	for _, n := range due(hm.items(), from, now) {
-		key := scoped(h, n.key)
+	for _, n := range reminder.Due(hm.Items(), from, now) {
+		key := scoped(h, n.Key)
 		p.mu.Lock()
 		_, sent := p.st.Sent[key]
 		p.st.Sent[key] = now.UnixMilli()
@@ -454,16 +449,16 @@ func (p *push) remind(ctx context.Context, h household, targets []target, from, 
 			continue
 		}
 		for _, d := range targets {
-			if n.lines == nil {
-				if d.isFor(n.who) {
-					p.notify(ctx, h, d, message{n.title, n.body, n.tag, n.url}, "high")
+			if n.Lines == nil {
+				if d.isFor(n.Who) {
+					p.notify(ctx, h, d, message{n.Title, n.Body, n.Tag, n.URL}, "high")
 				}
 				continue
 			}
 			var mine []string
-			for _, l := range n.lines {
-				if d.isFor(l.who) {
-					mine = append(mine, l.text)
+			for _, l := range n.Lines {
+				if d.isFor(l.Who) {
+					mine = append(mine, l.Text)
 				}
 			}
 			if len(mine) == 0 {
@@ -473,14 +468,14 @@ func (p *push) remind(ctx context.Context, h household, targets []target, from, 
 			if len(mine) > 1 {
 				title = fmt.Sprintf("Today: %d things", len(mine))
 			}
-			p.notify(ctx, h, d, message{title, listed(mine, 6), n.tag, n.url}, "normal")
+			p.notify(ctx, h, d, message{title, listed(mine, 6), n.Tag, n.URL}, "normal")
 		}
 	}
 }
 
 // scoped keeps two households' notices apart. The first one's keys stay as they were
 // before there were several, so an update never repeats a reminder.
-func scoped(h household, key string) string {
+func scoped(h account.Household, key string) string {
 	if h.Dir == "" {
 		return key
 	}
@@ -488,12 +483,12 @@ func scoped(h household, key string) string {
 }
 
 // notify sends a household's message, opening that household when the person has several.
-func (p *push) notify(ctx context.Context, h household, t target, m message, urgency string) {
+func (p *Service) notify(ctx context.Context, h account.Household, t target, m message, urgency string) {
 	m.Tag = scoped(h, m.Tag)
-	if t.several {
+	if t.to.Several {
 		m.URL = "/?h=" + h.ID + strings.TrimPrefix(m.URL, "/")
 	}
-	p.send(ctx, t.device, m, urgency)
+	p.send(ctx, t.Device, m, urgency)
 }
 
 func listed(lines []string, most int) string {
@@ -532,13 +527,13 @@ type author struct {
 	household, account, person string
 }
 
-func (p *push) onLog(h household, account string, data, before json.RawMessage) {
+func (p *Service) OnLog(h account.Household, account string, data, before json.RawMessage) {
 	var now, old logDoc
 	if json.Unmarshal(data, &now) != nil || now.Who == "" {
 		return
 	}
 	if before != nil {
-		json.Unmarshal(before, &old)
+		_ = json.Unmarshal(before, &old) // unreadable: everything counts as new
 	}
 	seen := map[string]bool{}
 	for _, e := range old.Entries {
@@ -562,12 +557,12 @@ func (p *push) onLog(h household, account string, data, before json.RawMessage) 
 	p.pending[by] = append(p.pending[by], fresh...)
 }
 
-func (p *push) sendChanges(h household, by author) {
+func (p *Service) sendChanges(h account.Household, by author) {
 	p.mu.Lock()
 	entries := p.pending[by]
 	delete(p.pending, by)
 	p.mu.Unlock()
-	hm, err := p.homes.get(h)
+	hm, err := p.homes.Get(h)
 	if err != nil {
 		log.Println("changes:", err)
 		return
@@ -578,8 +573,8 @@ func (p *push) sendChanges(h household, by author) {
 			Name string `json:"name"`
 		} `json:"people"`
 	}
-	if raw := hm.get("home/settings"); raw != nil {
-		json.Unmarshal(raw, &home)
+	if raw := hm.Get("home/settings"); raw != nil {
+		_ = json.Unmarshal(raw, &home) // unreadable: "Someone"
 	}
 	name := "Someone"
 	for _, x := range home.People {
@@ -601,8 +596,8 @@ func (p *push) sendChanges(h household, by author) {
 		lines = append(lines, l)
 	}
 	m := message{name, listed(lines, 5), "chg-" + by.person, "/#activity"}
-	for _, d := range p.targets(h.ID, func(pr prefs) bool { return pr.Changes }) {
-		if d.account != by.account {
+	for _, d := range p.targets(h.ID, func(pr Prefs) bool { return pr.Changes }) {
+		if d.to.Account != by.account {
 			p.notify(context.Background(), h, d, m, "normal")
 		}
 	}

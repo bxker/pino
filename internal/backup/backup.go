@@ -1,4 +1,15 @@
-package main
+// Package backup writes nightly archives of all data, and puts one back.
+//
+// Backups, in PINO_BACKUP_DIR (best on another volume than the data; off when not set):
+//
+//	pino-2027-01-04.tar.gz                every night at 3:00, or as soon as Pino runs after that
+//	pino-2027-01-04-before-1.3.0.tar.gz   the first time a new version starts
+//	pino-2027-01-04-before-restore-….tar.gz
+//	photos/                               one copy of every photo (they never change)
+//
+// Each archive holds every JSON file under DATA_DIR, by the same paths. They are deleted after
+// backupDays, but only once a newer one was written and read back.
+package backup
 
 import (
 	"archive/tar"
@@ -17,17 +28,9 @@ import (
 	"strings"
 	"sync"
 	"time"
-)
 
-// Backups, in PINO_BACKUP_DIR (best on another volume than the data; off when not set):
-//
-//	pino-2027-01-04.tar.gz                every night at 3:00, or as soon as Pino runs after that
-//	pino-2027-01-04-before-1.3.0.tar.gz   the first time a new version starts
-//	pino-2027-01-04-before-restore-….tar.gz
-//	photos/                               one copy of every photo (they never change)
-//
-// Each archive holds every JSON file under DATA_DIR, by the same paths. They are deleted after
-// backupDays, but only once a newer one was written and read back.
+	"github.com/bxker/pino/internal/statefile"
+)
 
 const (
 	backupHour = 3
@@ -40,13 +43,15 @@ var (
 	photoFile  = regexp.MustCompile(`^(households/[A-Za-z0-9_-]+/)?assets/[a-f0-9]{32}\.[a-z]+$`)
 )
 
-type backups struct {
+type Backups struct {
 	dir, data string
-	flush     func() error // writes what is only in memory
+	Flush     func() error // writes what is only in memory
 
 	mu     sync.Mutex
 	failed bool
 }
+
+func New(dir, data string) *Backups { return &Backups{dir: dir, data: data} }
 
 // files lists what under root matches, by slash-separated path.
 func files(root string, want *regexp.Regexp) ([]string, error) {
@@ -64,10 +69,10 @@ func files(root string, want *regexp.Regexp) ([]string, error) {
 	return out, err
 }
 
-func (b *backups) path(label string) string { return filepath.Join(b.dir, "pino-"+label+".tar.gz") }
+func (b *Backups) path(label string) string { return filepath.Join(b.dir, "pino-"+label+".tar.gz") }
 
 // write makes one archive: complete and read back before it gets its name.
-func (b *backups) write(label string) error {
+func (b *Backups) write(label string) error {
 	names, err := files(b.data, dataFile)
 	if err != nil {
 		return err
@@ -128,7 +133,7 @@ func eachFile(r io.Reader, do func(*tar.Header, io.Reader) error) error {
 	tr := tar.NewReader(zr)
 	for {
 		h, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			_, err = io.Copy(io.Discard, zr)
 			return err
 		}
@@ -163,7 +168,7 @@ func copyPhotos(from, to string) error {
 			err = os.MkdirAll(filepath.Dir(dst), 0o755)
 		}
 		if err == nil {
-			err = writeAtomic(dst, raw, 0o644)
+			err = statefile.WriteAtomic(dst, raw, 0o644)
 		}
 		if err != nil {
 			return err
@@ -173,7 +178,7 @@ func copyPhotos(from, to string) error {
 }
 
 // prune deletes archives older than backupDays, going by the date in their names.
-func (b *backups) prune(now time.Time) error {
+func (b *Backups) prune(now time.Time) error {
 	old := now.AddDate(0, 0, -backupDays).Format(time.DateOnly)
 	entries, err := os.ReadDir(b.dir)
 	for _, e := range entries {
@@ -185,9 +190,9 @@ func (b *backups) prune(now time.Time) error {
 }
 
 // make is one whole backup.
-func (b *backups) make(label string, now time.Time) error {
-	if b.flush != nil {
-		if err := b.flush(); err != nil {
+func (b *Backups) make(label string, now time.Time) error {
+	if b.Flush != nil {
+		if err := b.Flush(); err != nil {
 			return err
 		}
 	}
@@ -201,7 +206,7 @@ func (b *backups) make(label string, now time.Time) error {
 }
 
 // nightly makes the latest night's backup if it is missing.
-func (b *backups) nightly(now time.Time) error {
+func (b *Backups) nightly(now time.Time) error {
 	day := now.Add(-backupHour * time.Hour).Format(time.DateOnly)
 	if _, err := os.Stat(b.path(day)); err == nil {
 		return nil
@@ -217,7 +222,7 @@ func (b *backups) nightly(now time.Time) error {
 	return nil
 }
 
-func (b *backups) run(ctx context.Context) {
+func (b *Backups) Run(ctx context.Context) {
 	for {
 		wait := time.Minute
 		if err := b.nightly(time.Now()); err != nil {
@@ -232,19 +237,19 @@ func (b *backups) run(ctx context.Context) {
 	}
 }
 
-type backupStatus struct {
+type Status struct {
 	On     bool  `json:"on"`
 	Last   int64 `json:"last"` // ms, 0 for never
 	Failed bool  `json:"failed"`
 	Days   int   `json:"days"`
 }
 
-// status says when the last nightly backup was written.
-func (b *backups) status() backupStatus {
+// Status says when the last nightly backup was written.
+func (b *Backups) Status() Status {
 	if b == nil {
-		return backupStatus{}
+		return Status{}
 	}
-	out := backupStatus{On: true, Days: backupDays}
+	out := Status{On: true, Days: backupDays}
 	entries, _ := os.ReadDir(b.dir)
 	for _, e := range entries {
 		if m := backupName.FindStringSubmatch(e.Name()); m != nil && m[2] == "" {
@@ -261,8 +266,8 @@ func (b *backups) status() backupStatus {
 
 /* ---------- at start, before anything opens the data ---------- */
 
-// beforeUpdate backs up the data as the previous version left it.
-func (b *backups) beforeUpdate(version string, now time.Time) error {
+// BeforeUpdate backs up the data as the previous version left it.
+func (b *Backups) BeforeUpdate(version string, now time.Time) error {
 	if version == "" {
 		return nil
 	}
@@ -275,9 +280,9 @@ func (b *backups) beforeUpdate(version string, now time.Time) error {
 	return b.make(now.Format(time.DateOnly)+"-before-"+version, now)
 }
 
-// restore puts a backup back, once: restored.txt remembers which, so a restart with the same
+// Restore puts a backup back, once: restored.txt remembers which, so a restart with the same
 // setting doesn't undo what changed since. The data being replaced is backed up first.
-func (b *backups) restore(label string, now time.Time) error {
+func (b *Backups) Restore(label string, now time.Time) error {
 	marker := filepath.Join(b.data, "restored.txt")
 	if label == "" {
 		if err := os.Remove(marker); !errors.Is(err, fs.ErrNotExist) {
@@ -327,7 +332,7 @@ func (b *backups) restore(label string, now time.Time) error {
 	}
 	for name, f := range next {
 		dst := filepath.Join(b.data, name)
-		if err := cmp.Or(os.MkdirAll(filepath.Dir(dst), 0o755), writeAtomic(dst, f.data, f.mode)); err != nil {
+		if err := cmp.Or(os.MkdirAll(filepath.Dir(dst), 0o755), statefile.WriteAtomic(dst, f.data, f.mode)); err != nil {
 			return err
 		}
 	}
@@ -342,10 +347,10 @@ func (b *backups) restore(label string, now time.Time) error {
 		return err
 	}
 	log.Printf("restored %s", name)
-	return writeAtomic(marker, []byte(label), 0o644)
+	return statefile.WriteAtomic(marker, []byte(label), 0o644)
 }
 
-func (b *backups) labels() []string {
+func (b *Backups) labels() []string {
 	var out []string
 	entries, _ := os.ReadDir(b.dir)
 	for _, e := range entries {

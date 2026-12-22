@@ -1,0 +1,58 @@
+# How Pino is built
+
+One Go program serves everything: the app's files, the data, live updates and notifications. It has
+no dependencies beyond the standard library and keeps its data in JSON files, not a database. The
+app in the browser is plain JavaScript with no build step.
+
+```
+cmd/pino            settings, start and stop
+internal/
+  account           accounts, sessions, households, members, invites, and the rules for each
+  backup            nightly archives, and restoring them
+  b64               base64url, the way keys and tokens are written
+  household         opens each household's data
+  push              notifications: keys, encryption (RFC 8291), sending
+  reminder          what is due when
+  server            every route, and who may call it
+  statefile         a value in memory that saves itself to a file, whole
+  store             one household's documents, and live updates
+  testkit           a whole server on a temporary folder, for tests
+web/app             the app in the browser, built into the program
+```
+
+`server` uses all the others; `account`, `store` and `reminder` know nothing about HTTP. Nothing
+may import `server` except `cmd/pino` and `testkit`.
+
+## A request
+
+1. `server` checks the `Host` name (against DNS rebinding) and, for writes, the `X-Eavesfold`
+   header, which another site's page can't send.
+2. The cookie leads to a session, and the household in the path to a membership. Without both there
+   is no data. Live updates check again before every message.
+3. A document is written to the `store`, which tells every open browser and saves the file within
+   moments. `db.json` is replaced in one step, so a crash leaves the old or the new one.
+
+## Keys
+
+`account` stores keys only in sealed (encrypted) form. They are made and opened in the browser, in
+`web/app/keys.js`:
+
+```
+password or recovery code -> account key -> household key -> (next) the data
+```
+
+## The browser
+
+`keys.js` makes and opens keys. `auth.js` signs in and then loads the rest. `claude-shim.js` is the
+data layer (`claude.use('db')` and so on; the name is from the Claude artifact Pino began as),
+`core.js` the state, `views*.js` and `sheets.js` what is shown, `actions.js` what a tap does, and
+`account.js` the account part of the settings.
+
+`argon2.umd.min.js` is the one outside piece, unchanged from
+[hash-wasm](https://github.com/Daninet/hash-wasm) 4.13.0 (MIT), since browsers have no Argon2id.
+
+## Old names
+
+Some internal names still say `eavesfold`, Pino's first name: browser storage keys, the
+`X-Eavesfold` header and calendar UIDs. Renaming them would lose settings or duplicate calendar
+events.

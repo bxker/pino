@@ -1,10 +1,12 @@
-# Keep this Go version identical to the one in .github/workflows/ci.yml.
+# CI tests with this Go version too: it reads it from here.
 FROM golang:1.27.5-alpine3.25 AS build
 WORKDIR /src
-COPY go.mod *.go ./
-COPY app ./app
+COPY go.mod ./
+COPY cmd ./cmd
+COPY internal ./internal
+COPY web ./web
 ARG VERSION=
-RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=$VERSION" -o /out/pino . && mkdir /out/data /out/backups
+RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=$VERSION" -o /out/pino ./cmd/pino && mkdir /out/data /out/backups
 
 # Only the program and the certificate list it needs to reach push services. No shell.
 FROM scratch
