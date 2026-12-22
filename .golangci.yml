@@ -1,0 +1,23 @@
+version: "2"
+linters:
+  default: standard
+  enable: [bodyclose, errorlint, misspell, nilerr, unconvert]
+  settings:
+    errcheck:
+      exclude-functions:
+        # A browser that went away is not an error worth handling.
+        - (net/http.ResponseWriter).Write
+        - (*net/http.ResponseController).SetWriteDeadline
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (*net/http.Server).Close
+        - os.Remove
+        - crypto/rand.Read # never fails, since Go 1.24
+    staticcheck:
+      checks: [all, -ST1000, -ST1003, -ST1020, -ST1021, -ST1022, -QF1008]
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [errcheck, bodyclose]
+formatters:
+  enable: [gofmt]

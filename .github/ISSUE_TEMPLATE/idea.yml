@@ -1,0 +1,11 @@
+name: An idea
+description: Something Pino could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: why
+    attributes: { label: "What are you trying to do at home?", description: The situation says more than the solution. }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: "What could Pino do about it?" }

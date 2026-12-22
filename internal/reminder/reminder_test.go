@@ -1,11 +1,21 @@
-package main
+package reminder
 
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/bxker/pino/internal/store"
 )
+
+func equal(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	if strings.Join(got, "\n--\n") != strings.Join(want, "\n--\n") {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
 
 func inZone(t *testing.T, name string) {
 	loc, err := time.LoadLocation(name)
@@ -26,19 +36,20 @@ func moment(t *testing.T, day, clock string) time.Time {
 }
 
 // dueOn lists what falls in (from, to] on one day, as "title / body" or summary lines.
+
 func dueOn(t *testing.T, docs, day, from, to string) []string {
 	t.Helper()
-	var items []item
+	var items []store.Item
 	if err := json.Unmarshal([]byte(docs), &items); err != nil {
 		t.Fatal(err)
 	}
 	var out []string
-	for _, n := range due(items, moment(t, day, from), moment(t, day, to)) {
-		if n.lines == nil {
-			out = append(out, n.title+" / "+n.body)
+	for _, n := range Due(items, moment(t, day, from), moment(t, day, to)) {
+		if n.Lines == nil {
+			out = append(out, n.Title+" / "+n.Body)
 		}
-		for _, l := range n.lines {
-			out = append(out, "8am: "+l.text)
+		for _, l := range n.Lines {
+			out = append(out, "8am: "+l.Text)
 		}
 	}
 	return out
@@ -89,7 +100,7 @@ func TestRepeats(t *testing.T) {
 		{"yearly", "2024-02-29", "", []string{"2028-02-29"}, []string{"2027-02-28", "2027-03-01"}},
 		{"weekly", "nonsense!!", "", nil, []string{"2027-01-04"}},
 	} {
-		e := item{"date": c.date, "repeat": c.repeat, "until": c.until}
+		e := store.Item{"date": c.date, "repeat": c.repeat, "until": c.until}
 		for _, d := range slices.Concat(c.on, c.off) {
 			if got, want := eventOn(e, d), slices.Contains(c.on, d); got != want {
 				t.Errorf("%s from %s on %s: %v", c.repeat, c.date, d, got)

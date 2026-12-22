@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"encoding/json"
@@ -7,15 +7,17 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"github.com/bxker/pino/internal/account"
 )
 
-// Routes for signing in, and for who is in a household. The rules are in accounts.go.
+// Routes for signing in, and for who is in a household. The rules are in package account.
 
 // fail answers with an error a person can act on, or logs it and says to try again.
 func fail(w http.ResponseWriter, err error) {
-	var p *problem
+	var p *account.Problem
 	if errors.As(err, &p) {
-		refuse(w, p.status, p.code, p.message)
+		refuse(w, p.Status, p.Code, p.Message)
 		return
 	}
 	log.Println("error:", err)
@@ -45,7 +47,7 @@ func read(w http.ResponseWriter, r *http.Request, into any) bool {
 		return false
 	}
 	if json.Unmarshal(raw, into) != nil {
-		fail(w, errBad)
+		fail(w, account.ErrBad)
 		return false
 	}
 	return true
@@ -76,19 +78,19 @@ func setCookie(w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, &c)
 }
 
-func (s *server) session(r *http.Request) (session, string, bool) {
+func (s *Server) session(r *http.Request) (account.Session, string, bool) {
 	c, err := r.Cookie(cookieFor(r).Name)
 	if err != nil {
-		return session{}, "", false
+		return account.Session{}, "", false
 	}
-	me, ok := s.accounts.who(c.Value)
+	me, ok := s.accounts.Session(c.Value)
 	return me, c.Value, ok
 }
 
-func (s *server) signedIn(w http.ResponseWriter, r *http.Request) (session, bool) {
+func (s *Server) signedIn(w http.ResponseWriter, r *http.Request) (account.Session, bool) {
 	me, _, ok := s.session(r)
 	if !ok {
-		fail(w, errSignIn)
+		fail(w, account.ErrSignIn)
 	}
 	return me, ok
 }
@@ -116,7 +118,7 @@ func deviceName(ua string) string {
 
 /* ---------- /api/auth/ ---------- */
 
-func (s *server) auth(w http.ResponseWriter, r *http.Request, route string) {
+func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 	device := deviceName(r.UserAgent())
 	entered := func(token string, err error) {
 		if err == nil && token != "" {
@@ -128,69 +130,69 @@ func (s *server) auth(w http.ResponseWriter, r *http.Request, route string) {
 	case "me":
 		me, token, ok := s.session(r)
 		if !ok {
-			out := map[string]bool{"signedIn": false, "setup": s.accounts.needsSetup()}
+			out := map[string]bool{"signedIn": false, "setup": s.accounts.NeedsSetup()}
 			if out["setup"] { // is there anything from before accounts to take over?
-				hm, err := s.homes.get(household{})
-				out["data"] = err == nil && hm.count() > 0
+				hm, err := s.homes.Get(account.Household{})
+				out["data"] = err == nil && hm.Count() > 0
 			}
 			sendJSON(w, 200, out)
 			return
 		}
 		setCookie(w, r, token)
-		sendJSON(w, 200, s.accounts.me(me))
+		sendJSON(w, 200, s.accounts.Profile(me))
 		return
 	case "params":
 		var in struct{ Email string }
 		if read(w, r, &in) {
-			sendJSON(w, 200, s.accounts.params(in.Email))
+			sendJSON(w, 200, s.accounts.PasswordParams(in.Email))
 		}
 		return
 	case "setup":
 		var in struct {
 			Code string `json:"code"`
-			signup
-			Household newHousehold `json:"household"`
+			account.Signup
+			Household account.NewHousehold `json:"household"`
 		}
 		if read(w, r, &in) {
-			entered(s.accounts.setup(in.Code, in.signup, in.Household, device))
+			entered(s.accounts.Setup(in.Code, in.Signup, in.Household, device))
 		}
 		return
 	case "login":
 		var in struct{ Email, Auth string }
 		if read(w, r, &in) {
-			entered(s.accounts.login(in.Email, in.Auth, device))
+			entered(s.accounts.Login(in.Email, in.Auth, device))
 		}
 		return
 	case "recover":
 		var in struct{ Email, Auth string }
 		if read(w, r, &in) {
-			key, err := s.accounts.recoverKey(in.Email, in.Auth)
+			key, err := s.accounts.RecoverKey(in.Email, in.Auth)
 			done(w, map[string]string{"key": key}, err)
 		}
 		return
 	case "reset":
 		var in struct {
 			Email, Auth string
-			Password    credentials
+			Password    account.Credentials
 		}
 		if read(w, r, &in) {
-			entered(s.accounts.reset(in.Email, in.Auth, in.Password, device))
+			entered(s.accounts.Reset(in.Email, in.Auth, in.Password, device))
 		}
 		return
 	case "invite":
 		var in struct{ ID, Auth string }
 		if read(w, r, &in) {
-			out, err := s.accounts.openInvite(s.maybe(r), in.ID, in.Auth)
+			out, err := s.accounts.OpenInvite(s.maybe(r), in.ID, in.Auth)
 			done(w, out, err)
 		}
 		return
 	case "join":
 		var in struct {
 			ID, Auth, Key string
-			Account       *signup
+			Account       *account.Signup
 		}
 		if read(w, r, &in) {
-			hid, token, err := s.accounts.join(s.maybe(r), in.ID, in.Auth, in.Key, in.Account, device)
+			hid, token, err := s.accounts.Join(s.maybe(r), in.ID, in.Auth, in.Key, in.Account, device)
 			if err == nil && token != "" {
 				setCookie(w, r, token)
 			}
@@ -205,39 +207,39 @@ func (s *server) auth(w http.ResponseWriter, r *http.Request, route string) {
 	}
 	switch route {
 	case "devices":
-		sendJSON(w, 200, map[string]any{"devices": s.accounts.devices(me)})
+		sendJSON(w, 200, map[string]any{"devices": s.accounts.Devices(me)})
 	case "logout":
 		var in struct{}
 		if read(w, r, &in) {
-			err := s.accounts.signOut(me, me.ID)
+			err := s.accounts.SignOut(me, me.ID)
 			setCookie(w, r, "")
 			done(w, nil, err)
 		}
 	case "remove-device":
 		var in struct{ ID string }
 		if read(w, r, &in) {
-			done(w, nil, s.accounts.signOut(me, in.ID))
+			done(w, nil, s.accounts.SignOut(me, in.ID))
 		}
 	case "password":
 		var in struct {
 			Auth     string
-			Password credentials
+			Password account.Credentials
 		}
 		if read(w, r, &in) {
-			done(w, nil, s.accounts.changePassword(me, in.Auth, in.Password))
+			done(w, nil, s.accounts.ChangePassword(me, in.Auth, in.Password))
 		}
 	case "recovery":
 		var in struct {
 			Auth     string
-			Recovery recovery
+			Recovery account.Recovery
 		}
 		if read(w, r, &in) {
-			done(w, nil, s.accounts.changeRecovery(me, in.Auth, in.Recovery))
+			done(w, nil, s.accounts.ChangeRecovery(me, in.Auth, in.Recovery))
 		}
 	case "household":
-		var in newHousehold
+		var in account.NewHousehold
 		if read(w, r, &in) {
-			h, err := s.accounts.addHousehold(me, in)
+			h, err := s.accounts.AddHousehold(me, in)
 			done(w, map[string]string{"household": h.ID}, err)
 		}
 	default:
@@ -245,7 +247,7 @@ func (s *server) auth(w http.ResponseWriter, r *http.Request, route string) {
 	}
 }
 
-func (s *server) maybe(r *http.Request) *session {
+func (s *Server) maybe(r *http.Request) *account.Session {
 	if me, _, ok := s.session(r); ok {
 		return &me
 	}
@@ -254,14 +256,14 @@ func (s *server) maybe(r *http.Request) *session {
 
 /* ---------- /api/h/<household>/ ---------- */
 
-func (s *server) membership(w http.ResponseWriter, r *http.Request, me session, hid, route string) {
+func (s *Server) membership(w http.ResponseWriter, r *http.Request, me account.Session, hid, route string) {
 	if route == "members" && r.Method == http.MethodGet {
-		members, invites, err := s.accounts.roster(me, hid)
+		members, invites, err := s.accounts.Roster(me, hid)
 		done(w, map[string]any{"members": members, "invites": invites}, err)
 		return
 	}
 	var in struct {
-		newInvite
+		account.NewInvite
 		ID, Account, Label string
 		Owner              bool
 	}
@@ -270,18 +272,18 @@ func (s *server) membership(w http.ResponseWriter, r *http.Request, me session, 
 	}
 	switch route {
 	case "label":
-		done(w, nil, s.accounts.relabel(me, hid, in.Label))
+		done(w, nil, s.accounts.Relabel(me, hid, in.Label))
 	case "claim":
-		done(w, nil, s.accounts.claim(me, hid, in.Person))
+		done(w, nil, s.accounts.Claim(me, hid, in.Person))
 	case "invite":
-		out, err := s.accounts.addInvite(me, hid, in.newInvite)
+		out, err := s.accounts.AddInvite(me, hid, in.NewInvite)
 		done(w, out, err)
 	case "cancel-invite":
-		done(w, nil, s.accounts.cancelInvite(me, hid, in.ID))
+		done(w, nil, s.accounts.CancelInvite(me, hid, in.ID))
 	case "remove-member":
-		done(w, nil, s.accounts.removeMember(me, hid, in.Account))
+		done(w, nil, s.accounts.RemoveMember(me, hid, in.Account))
 	case "owner":
-		done(w, nil, s.accounts.setOwner(me, hid, in.Account, in.Owner))
+		done(w, nil, s.accounts.SetOwner(me, hid, in.Account, in.Owner))
 	default:
 		refuse(w, 404, "not_found", "no such route")
 	}

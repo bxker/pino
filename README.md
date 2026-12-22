@@ -82,32 +82,11 @@ doesn't start, and its log lists the ones there are.
 - Repeated wrong passwords and codes are slowed down, for each account.
 - Emails are only names to sign in with. Pino sends no mail and doesn't check them.
 
-## Code
+## Work on it
 
-The server is one Go program with no dependencies beyond the standard library. The app in
-`app/` is plain JavaScript with no build step, and is built into the program. Its one outside
-piece is `argon2.umd.min.js`, unchanged from [hash-wasm](https://github.com/Daninet/hash-wasm)
-4.13.0 (MIT), since browsers have no Argon2id of their own.
-
-- `main.go`: settings, start and stop
-- `accounts.go`: accounts, sessions, households, invites, and the rules for each
-- `auth.go`: the routes for those
-- `server.go`: every other route, photos, the app's files
-- `homes.go`, `store.go`: each household's documents (in memory, saved to `db.json`) and live updates
-- `backup.go`: nightly backups, and restoring them
-- `push.go`, `due.go`: web push, and what is due when
-- `app/`: the app in the browser. `keys.js` makes and opens keys, `auth.js` signs in and then loads
-  the rest, `account.js` is the account part of the settings. `claude-shim.js` is the data layer
-  (`claude.use('db')` and so on); the name is from the Claude artifact Pino began as.
-
-Some internal names still say `eavesfold`, Pino's first name: browser storage keys, the
-`X-Eavesfold` request header and calendar UIDs. Renaming them would lose settings or
-duplicate calendar events.
-
-```sh
-go test ./...
-mkdir -p /tmp/pino && APP_DIR=app DATA_DIR=/tmp/pino go run .   # http://localhost:8080
-```
+`make run` starts Pino on `http://localhost:8080`, and `make test` tests it. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to help, [how Pino is built](docs/architecture.md) for
+what is where, and [SECURITY.md](SECURITY.md) for reporting a security problem.
 
 ## Releases
 
