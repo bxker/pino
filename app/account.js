@@ -2,6 +2,7 @@
 'use strict';
 const ACCOUNT = (() => {
   let roster = null, asking = false;
+  let backup = null; // when the server last made one
   const H = () => PINO.household;
   const nameOf = id => id ? (person(id) || {}).name : '';
   async function load() {
@@ -110,7 +111,14 @@ const ACCOUNT = (() => {
   }
   async function claim(pid) { await PINO.home('claim', { person: pid }); PINO.person = H().person = pid; roster = null; }
   const taken = pid => !!roster && roster.members.some(m => m.person === pid && !m.you);
-  return { html, named, claim, taken };
+  function backupNote() {
+    if (!backup) { backup = {}; PINO.api('backup').then(b => { backup = b; if (U.view === 'family') render(); }, () => {}); }
+    if (backup.on === undefined) return '';
+    if (!backup.on) return '<p class="note">The server isn’t making backups of its own. Whoever runs it can turn them on.</p>';
+    const d = backup.last && new Date(backup.last), late = !d || Date.now() - backup.last > 48 * 36e5;
+    return `<p class="${late || backup.failed ? 'err' : 'note'}">${d ? `Last nightly backup: ${esc(dayLabel(ymd(d)).toLowerCase())} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.` : 'No nightly backup yet.'}${late || backup.failed ? ' Something is wrong: check the server’s log.' : ` Each one covers every household and is kept for ${backup.days} days.`}</p>`;
+  }
+  return { html, named, claim, taken, backupNote };
 })();
 if (homeSaved) ACCOUNT.named(HOME.name);
 if (U.view === 'family') render();

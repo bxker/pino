@@ -39,6 +39,7 @@ type server struct {
 	accounts *accounts
 	push     *push
 	hosts    map[string]bool
+	backups  *backups // nil when off
 }
 
 func newServer(app fs.FS, hs *homes, p *push, hosts []string) *server {
@@ -155,6 +156,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/api/push/"):
 		if me, ok := s.signedIn(w, r); ok {
 			s.pushRoute(w, r, me, strings.TrimPrefix(p, "/api/push/"))
+		}
+	case p == "/api/backup" && r.Method == http.MethodGet:
+		if _, ok := s.signedIn(w, r); ok {
+			sendJSON(w, 200, s.backups.status())
 		}
 	case strings.HasPrefix(p, "/api/"):
 		// Also what a page from before accounts asks for: it needs a reload.

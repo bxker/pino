@@ -40,8 +40,8 @@ jobs:
       # Run the way the cluster runs it: read-only, no capabilities, not root.
       - name: The image starts, and keeps data over a restart
         run: |
-          docker build -t pino:ci .
-          docker run -d --name pino --read-only --cap-drop ALL -v pino-ci:/data -e TZ=Europe/London -p 8080:8080 pino:ci
+          docker build --build-arg VERSION=9.9.9 -t pino:ci .
+          docker run -d --name pino --read-only --cap-drop ALL -v pino-ci:/data -v pino-ci-backups:/backups -e PINO_BACKUP_DIR=/backups -e TZ=Europe/London -p 8080:8080 pino:ci
           up() { curl -fsS --retry 15 --retry-delay 1 --retry-all-errors localhost:8080/healthz; }
           up
           curl -fsS localhost:8080/ | grep -q '<title>Pino</title>'
@@ -58,6 +58,9 @@ jobs:
           docker start pino
           up
           test "$(api "localhost:8080/api/h/$home/all")" = '{"docs":{"items/a":{"x":1}}}'
+          docker cp pino:/backups backups && ls -l backups
+          tar -tzf backups/pino-????-??-??.tar.gz | grep -qx vapid.json
+          test -f backups/pino-*-before-9.9.9.tar.gz
       - name: Logs, if something failed
         if: failure()
         run: docker logs pino
@@ -91,7 +94,7 @@ jobs:
           VERSION: ${{ steps.next.outputs.version }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build \
+          docker build --build-arg VERSION="$VERSION" \
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --label org.opencontainers.image.version="$VERSION" \
