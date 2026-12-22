@@ -1,5 +1,5 @@
 name: Something is wrong
-description: Pino does something it shouldn't, or doesn't do something it should
+description: Vesta does something it shouldn't, or doesn't do something it should
 labels: [bug]
 body:
   - type: markdown
@@ -14,7 +14,7 @@ body:
     attributes: { label: "How can someone else see it happen?" }
   - type: input
     id: version
-    attributes: { label: Pino version, description: "The first line of the server's log" }
+    attributes: { label: Vesta version, description: "The first line of the server's log" }
   - type: input
     id: device
     attributes: { label: Device and browser, placeholder: "iPhone, from the Home Screen" }

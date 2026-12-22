@@ -1,5 +1,5 @@
 name: An idea
-description: Something Pino could do
+description: Something Vesta could do
 labels: [enhancement]
 body:
   - type: textarea
@@ -8,4 +8,4 @@ body:
     validations: { required: true }
   - type: textarea
     id: idea
-    attributes: { label: "What could Pino do about it?" }
+    attributes: { label: "What could Vesta do about it?" }

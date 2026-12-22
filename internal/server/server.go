@@ -22,12 +22,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/backup"
-	"github.com/bxker/pino/internal/household"
-	"github.com/bxker/pino/internal/push"
-	"github.com/bxker/pino/internal/statefile"
-	"github.com/bxker/pino/internal/store"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/backup"
+	"github.com/bxker/vesta/internal/household"
+	"github.com/bxker/vesta/internal/push"
+	"github.com/bxker/vesta/internal/statefile"
+	"github.com/bxker/vesta/internal/store"
 )
 
 const maxAsset = 15 << 20
@@ -151,8 +151,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reading := r.Method == http.MethodGet || r.Method == http.MethodHead
-	if !reading && r.Header.Get("X-Eavesfold") != "1" {
-		refuse(w, 403, "permission_denied", "missing X-Eavesfold header")
+	if !reading && r.Header.Get("X-Vesta") != "1" {
+		refuse(w, 403, "permission_denied", "missing X-Vesta header")
 		return
 	}
 	switch {
@@ -173,7 +173,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case strings.HasPrefix(p, "/api/"):
 		// Also what a page from before accounts asks for: it needs a reload.
-		refuse(w, 401, "sign_in", "Reload Pino and sign in.")
+		refuse(w, 401, "sign_in", "Reload Vesta and sign in.")
 	case strings.HasPrefix(p, "/_blob/") && r.Method == http.MethodGet:
 		if me, ok := s.signedIn(w, r); ok {
 			s.blob(w, me, strings.TrimPrefix(p, "/_blob/"))
@@ -431,7 +431,7 @@ func (s *Server) static(w http.ResponseWriter, name string) {
 		b = bytes.Replace(b, []byte("</head>"), []byte(`<link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Pino">
+<meta name="apple-mobile-web-app-title" content="Vesta">
 </head>`), 1)
 		b = appScripts.ReplaceAll(b, nil)
 		b = bytes.Replace(b, []byte("</body>"), []byte(`<script src="argon2.umd.min.js"></script>

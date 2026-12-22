@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Vesta">
+  <!-- Two petals make a V, with a star above. The PNG icons in app/ are drawn from this. -->
+  <rect width="1024" height="1024" fill="#264536"/>
+  <g fill="#F6EFE2">
+    <path d="M498 852C318 776 196 588 206 318C382 392 494 578 498 852Z"/>
+    <path d="M526 852C706 776 828 588 818 318C642 392 530 578 526 852Z"/>
+  </g>
+  <path d="M512 160Q531.6 280.4 652 300Q531.6 319.6 512 440Q492.4 319.6 372 300Q492.4 280.4 512 160Z" fill="#E9B872"/>
+</svg>

@@ -76,7 +76,7 @@ let HOME = { name: 'Our home', people: [{ id: 'p1', name: 'Person 1', c: 2 }, { 
 let homeSaved = false; // home/settings exists in the store (until then HOME is the default above)
 const LOGS = new Map();
 let DB = null, ASSETS = null, mode = 'connecting', loaded = false, homeLoaded = false, stale = false, loadTimer = null, readOnly = false;
-const LKEY = 'eavesfold.home.local';
+const LKEY = 'vesta.local';
 const queues = new Map();
 function enqueue(path, fn) { const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); queues.set(path, next.catch(() => {})); return next; }
 function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ home: HOME, items: [...R.values()], logs: [...LOGS.values()] })); } catch (e) {} }
@@ -163,8 +163,8 @@ async function connect() {
 }
 
 /* ================= people & identity ================= */
-let ME = PINO.person || null; // who this account is in the household, kept on the server
-const savedMe = () => PINO.person || null;
+let ME = VESTA.person || null; // who this account is in the household, kept on the server
+const savedMe = () => VESTA.person || null;
 // A store that has items but never saved its people: take them from the ids the data uses,
 // so nothing assigned earlier loses its person.
 function inferPeople() {
@@ -314,16 +314,16 @@ const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === '
 /* ================= ui state ================= */
 const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more', 'search'];
 const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all' };
-try { const s = JSON.parse(localStorage.getItem('eavesfold.home.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
-const saveUi = () => { try { localStorage.setItem('eavesfold.home.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
+try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
+const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
 
 /* ================= theme (per device) ================= */
 let THEME = 'auto';
-try { THEME = localStorage.getItem('eavesfold.home.theme') || 'auto'; } catch (e) {}
+try { THEME = localStorage.getItem('vesta.theme') || 'auto'; } catch (e) {}
 function setTheme(t) {
  THEME = t; const r = document.documentElement;
- if (t === 'light' || t === 'dark') r.setAttribute('data-ef-theme', t); else r.removeAttribute('data-ef-theme');
- try { localStorage.setItem('eavesfold.home.theme', t); } catch (e) {}
+ if (t === 'light' || t === 'dark') r.setAttribute('data-vesta-theme', t); else r.removeAttribute('data-vesta-theme');
+ try { localStorage.setItem('vesta.theme', t); } catch (e) {}
 }
 const THEME_ICON = { light: 'today', dark: 'M15 3a9 9 0 1 0 6 12a7 7 0 1 1-6-12z', auto: 'M12 3a9 9 0 1 1 0 18z M12 3a9 9 0 1 0 0 18' };
 const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };

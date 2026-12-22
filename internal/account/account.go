@@ -27,8 +27,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bxker/pino/internal/b64"
-	"github.com/bxker/pino/internal/statefile"
+	"github.com/bxker/vesta/internal/b64"
+	"github.com/bxker/vesta/internal/statefile"
 )
 
 // KDF is how a password is stretched in the browser (Argon2id). The server only stores
@@ -54,7 +54,7 @@ type Recovery struct {
 }
 
 // KeyPair lets a member hand this account a household key without an invite. Accounts from
-// before 1.4 get theirs the next time one of their devices opens Pino.
+// before 1.4 get theirs the next time one of their devices opens Vesta.
 type KeyPair struct {
 	Public  string `json:"public,omitempty"`  // P-256 point, uncompressed
 	Private string `json:"private,omitempty"` // sealed with the account key

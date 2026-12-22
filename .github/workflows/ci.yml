@@ -45,32 +45,32 @@ jobs:
       # Run the way the cluster runs it: read-only, no capabilities, not root.
       - name: The image starts, and keeps data over a restart
         run: |
-          docker build --build-arg VERSION=9.9.9 -t pino:ci .
-          docker run -d --name pino --read-only --cap-drop ALL -v pino-ci:/data -v pino-ci-backups:/backups -e PINO_BACKUP_DIR=/backups -e TZ=Europe/London -p 8080:8080 pino:ci
+          docker build --build-arg VERSION=9.9.9 -t vesta:ci .
+          docker run -d --name vesta --read-only --cap-drop ALL -v vesta-ci:/data -v vesta-ci-backups:/backups -e VESTA_BACKUP_DIR=/backups -e TZ=Europe/London -p 8080:8080 vesta:ci
           up() { curl -fsS --retry 15 --retry-delay 1 --retry-all-errors localhost:8080/healthz; }
           up
-          curl -fsS localhost:8080/ | grep -q '<title>Pino</title>'
+          curl -fsS localhost:8080/ | grep -q '<title>Vesta</title>'
           # Set up through the API. The server can't look inside keys, so zeros of the right length do.
-          api() { curl -fsS -b jar -c jar -H 'X-Eavesfold: 1' -H 'Content-Type: application/json' "$@"; }
+          api() { curl -fsS -b jar -c jar -H 'X-Vesta: 1' -H 'Content-Type: application/json' "$@"; }
           zeros() { printf "%0$1d" 0 | tr 0 A; }
-          code=$(docker logs pino 2>&1 | sed -n 's/.*setup code: //p')
+          code=$(docker logs vesta 2>&1 | sed -n 's/.*setup code: //p')
           api -d '{"code":"'"$code"'","email":"ci@example.com","kdf":{"salt":"'"$(zeros 22)"'","m":65536,"t":3,"p":1},"auth":"'"$(zeros 43)"'","key":"'"$(zeros 80)"'","recovery":{"auth":"'"$(zeros 43)"'","key":"'"$(zeros 80)"'"},"household":{"key":"'"$(zeros 80)"'","label":"'"$(zeros 80)"'"}}' localhost:8080/api/auth/setup
           home=$(api localhost:8080/api/auth/me | jq -r '.households[0].id')
           api -X PUT -d '{"x":1}' "localhost:8080/api/h/$home/doc?path=items/a"
           test "$(curl -sS -o /dev/null -w '%{http_code}' "localhost:8080/api/h/$home/all")" = 401
-          docker stop pino
-          test "$(docker inspect -f '{{.State.ExitCode}}' pino)" = 0
-          docker start pino
+          docker stop vesta
+          test "$(docker inspect -f '{{.State.ExitCode}}' vesta)" = 0
+          docker start vesta
           up
           test "$(api "localhost:8080/api/h/$home/all")" = '{"docs":{"items/a":{"x":1}}}'
-          docker cp pino:/backups backups && ls -l backups
-          tar -tzf backups/pino-????-??-??.tar.gz | grep -qx vapid.json
-          test -f backups/pino-*-before-9.9.9.tar.gz
+          docker cp vesta:/backups backups && ls -l backups
+          tar -tzf backups/vesta-????-??-??.tar.gz | grep -qx vapid.json
+          test -f backups/vesta-*-before-9.9.9.tar.gz
       - name: Logs, if something failed
         if: failure()
-        run: docker logs pino
+        run: docker logs vesta
 
-  # Releases ghcr.io/bxker/pino:<version> and tags the commit, when a commit since the last
+  # Releases ghcr.io/bxker/vesta:<version> and tags the commit, when a commit since the last
   # release calls for one (.github/scripts/next-version.sh).
   publish:
     needs: test

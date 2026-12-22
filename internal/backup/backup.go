@@ -1,10 +1,10 @@
 // Package backup writes nightly archives of all data, and puts one back.
 //
-// Backups, in PINO_BACKUP_DIR (best on another volume than the data; off when not set):
+// Backups, in VESTA_BACKUP_DIR (best on another volume than the data; off when not set):
 //
-//	pino-2027-01-04.tar.gz                every night at 3:00, or as soon as Pino runs after that
-//	pino-2027-01-04-before-1.3.0.tar.gz   the first time a new version starts
-//	pino-2027-01-04-before-restore-….tar.gz
+//	vesta-2027-01-04.tar.gz                every night at 3:00, or as soon as Vesta runs after that
+//	vesta-2027-01-04-before-1.3.0.tar.gz   the first time a new version starts
+//	vesta-2027-01-04-before-restore-….tar.gz
 //	photos/                               one copy of every photo (they never change)
 //
 // Each archive holds every JSON file under DATA_DIR, by the same paths. They are deleted after
@@ -29,7 +29,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bxker/pino/internal/statefile"
+	"github.com/bxker/vesta/internal/statefile"
 )
 
 const (
@@ -38,7 +38,7 @@ const (
 )
 
 var (
-	backupName = regexp.MustCompile(`^pino-(\d{4}-\d\d-\d\d)(-[A-Za-z0-9.-]+)?\.tar\.gz$`)
+	backupName = regexp.MustCompile(`^(?:vesta|pino)-(\d{4}-\d\d-\d\d)(-[A-Za-z0-9.-]+)?\.tar\.gz$`)
 	dataFile   = regexp.MustCompile(`^(accounts|db|push|vapid|households/[A-Za-z0-9_-]+/db)\.json$`)
 	photoFile  = regexp.MustCompile(`^(households/[A-Za-z0-9_-]+/)?assets/[a-f0-9]{32}\.[a-z]+$`)
 )
@@ -69,7 +69,10 @@ func files(root string, want *regexp.Regexp) ([]string, error) {
 	return out, err
 }
 
-func (b *Backups) path(label string) string { return filepath.Join(b.dir, "pino-"+label+".tar.gz") }
+func (b *Backups) path(label string) string { return filepath.Join(b.dir, "vesta-"+label+".tar.gz") }
+
+// oldPath is where a backup from before 2.0 is, when the app was called Pino.
+func (b *Backups) oldPath(label string) string { return filepath.Join(b.dir, "pino-"+label+".tar.gz") }
 
 // write makes one archive: complete and read back before it gets its name.
 func (b *Backups) write(label string) error {
@@ -293,11 +296,14 @@ func (b *Backups) Restore(label string, now time.Time) error {
 	if done, err := os.ReadFile(marker); err == nil && string(done) == label {
 		return nil
 	}
-	name := "pino-" + label + ".tar.gz"
+	name := "vesta-" + label + ".tar.gz"
 	if !backupName.MatchString(name) {
-		return fmt.Errorf("%q is not a backup: use its name without pino- and .tar.gz", label)
+		return fmt.Errorf("%q is not a backup: use its name without vesta- and .tar.gz", label)
 	}
 	f, err := os.Open(b.path(label))
+	if errors.Is(err, fs.ErrNotExist) {
+		f, err = os.Open(b.oldPath(label))
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("there is no backup %s; there are: %s", label, strings.Join(b.labels(), ", "))
 	}
@@ -355,7 +361,8 @@ func (b *Backups) labels() []string {
 	entries, _ := os.ReadDir(b.dir)
 	for _, e := range entries {
 		if backupName.MatchString(e.Name()) {
-			out = append(out, strings.TrimSuffix(strings.TrimPrefix(e.Name(), "pino-"), ".tar.gz"))
+			_, label, _ := strings.Cut(strings.TrimSuffix(e.Name(), ".tar.gz"), "-")
+			out = append(out, label)
 		}
 	}
 	slices.Sort(out)

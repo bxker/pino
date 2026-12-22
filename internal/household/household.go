@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/store"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/store"
 )
 
 // Home is one household's data: its documents and its photos.

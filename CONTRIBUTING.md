@@ -1,6 +1,6 @@
 # Contributing
 
-Ideas and bugs go in [issues](https://github.com/bxker/pino/issues); security problems go
+Ideas and bugs go in [issues](https://github.com/bxker/vesta/issues); security problems go
 [here](SECURITY.md) instead. For anything bigger than a small fix, open an issue first, so nobody
 builds something that doesn't fit.
 
@@ -14,7 +14,7 @@ make test
 make lint    # golangci-lint 2
 ```
 
-[How Pino is built](docs/architecture.md) says what is where.
+[How Vesta is built](docs/architecture.md) says what is where.
 
 ## What fits
 
@@ -33,5 +33,5 @@ version a pull request would release.
 
 ## License
 
-What you contribute is under the same license as Pino, AGPL-3.0-or-later. You keep your copyright,
+What you contribute is under the same license as Vesta, AGPL-3.0-or-later. You keep your copyright,
 and by sending it you confirm that you may share it.

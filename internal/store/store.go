@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bxker/pino/internal/statefile"
+	"github.com/bxker/vesta/internal/statefile"
 )
 
 const (

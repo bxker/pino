@@ -1,11 +1,11 @@
-# How Pino is built
+# How Vesta is built
 
 One Go program serves everything: the app's files, the data, live updates and notifications. It has
 no dependencies beyond the standard library and keeps its data in JSON files, not a database. The
 app in the browser is plain JavaScript with no build step.
 
 ```
-cmd/pino            settings, start and stop
+cmd/vesta            settings, start and stop
 internal/
   account           accounts, sessions, households, members, invites, and the rules for each
   backup            nightly archives, and restoring them
@@ -19,14 +19,15 @@ internal/
   testkit           a whole server on a temporary folder, for tests
 web/app             the app in the browser, built into the program
 web/test            tests for the encryption in the browser
+web/icon.svg        the icon, which the PNG files in web/app are drawn from
 ```
 
 `server` uses all the others; `account`, `store` and `reminder` know nothing about HTTP. Nothing
-may import `server` except `cmd/pino` and `testkit`.
+may import `server` except `cmd/vesta` and `testkit`.
 
 ## A request
 
-1. `server` checks the `Host` name (against DNS rebinding) and, for writes, the `X-Eavesfold`
+1. `server` checks the `Host` name (against DNS rebinding) and, for writes, the `X-Vesta`
    header, which another site's page can't send.
 2. The cookie leads to a session, and the household in the path to a membership. Without both there
    is no data. Live updates check again before every message.
@@ -47,7 +48,7 @@ password or recovery code -> account key -> household key -> (next) the data
 ## The browser
 
 `keys.js` makes and opens keys, and `vault.js` is the encrypted form of the data (not used yet). `auth.js` signs in and then loads the rest. `claude-shim.js` is the
-data layer (`claude.use('db')` and so on; the name is from the Claude artifact Pino began as),
+data layer (`claude.use('db')` and so on; the name is from the Claude artifact Vesta began as),
 `core.js` the state, `views*.js`, `search.js` and `sheets.js` what is shown, `actions.js` what a tap does, and
 `account.js` the account part of the settings.
 
@@ -56,6 +57,8 @@ data layer (`claude.use('db')` and so on; the name is from the Claude artifact P
 
 ## Old names
 
-Some internal names still say `eavesfold`, Pino's first name: browser storage keys, the
-`X-Eavesfold` header and calendar UIDs. Renaming them would lose settings or duplicate calendar
-events.
+Vesta was first called Eavesfold, then Pino. Two old names stay in the code on purpose:
+
+- `pino/v1` in how keys are derived and sealed. Changing it would make every existing password,
+  recovery code and key useless.
+- `@eavesfold` in calendar UIDs. Changing it would duplicate events in calendars that have them.

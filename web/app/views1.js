@@ -10,7 +10,7 @@ function cntHtml(c) { if (!c) return ''; const [late, due] = c; return late ? `<
 function renderShell() {
  const v = U.view, C = counts();
  const sync = mode === 'shared' ? (stale ? '<span class="dot wait"></span>Can’t reach the shared space yet' : readOnly ? '<span class="dot off"></span>View only' : '<span class="dot"></span>Shared' + (ME ? ' · you’re ' + esc(pName(ME)) : '')) : mode === 'local' ? '<span class="dot wait"></span>Saving on this device only' : mode === 'gone' ? '<span class="dot off"></span>Disconnected' : 'Connecting…';
- $('side').innerHTML = `<div class="ws"><span class="mark">${icon('home')}</span><b>${esc(HOME.name || 'Our home')}</b>${HOME.people.map(p => shape(p.id, 18, p.name)).join('')}</div>
+ $('side').innerHTML = `<div class="ws"><span class="mark"><svg viewBox="0 0 1024 1024" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M498 872C298 788 166 588 176 298C372 380 494 578 498 872ZM526 872C726 788 858 588 848 298C652 380 530 578 526 872ZM512 110Q535 247 672 270Q535 293 512 430Q489 293 352 270Q489 247 512 110Z"/></svg></span><b>${esc(HOME.name || 'Our home')}</b>${HOME.people.map(p => shape(p.id, 18, p.name)).join('')}</div>
 <button type="button" class="sl" data-act="search"${v === 'search' ? ' aria-current="page"' : ''}>${icon('search')}Search</button>
 ${NAV.map(([k, l, ic]) => `<button type="button" class="sl" data-act="nav" data-v="${k}"${v === k ? ' aria-current="page"' : ''}>${icon(ic)}${l}${cntHtml(C[k])}</button>`).join('')}
 <div class="sh"><span>Lists</span><button type="button" data-act="new-list" aria-label="New list">${icon('plus')}</button></div>

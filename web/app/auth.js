@@ -1,7 +1,7 @@
 // Signing in, setting up, joining and recovering. The app itself loads only after this
-// knows who you are and which household to open; the rest of it finds that in PINO.
+// knows who you are and which household to open; the rest of it finds that in VESTA.
 'use strict';
-const PINO = { me: null, key: null, households: [], household: null, person: '' };
+const VESTA = { me: null, key: null, households: [], household: null, person: '' };
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -11,15 +11,15 @@ const PINO = { me: null, key: null, households: [], household: null, person: '' 
 
   /* ---------- talking to the server ---------- */
   // Errors carry a message meant for people, and .code.
-  PINO.api = async (path, body) => {
+  VESTA.api = async (path, body) => {
     let r, j = {};
-    try { r = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Eavesfold': '1' }, body: JSON.stringify(body) }); }
-    catch (e) { throw Object.assign(new Error('Can’t reach Pino. Check your connection and try again.'), { code: 'offline' }); }
+    try { r = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vesta': '1' }, body: JSON.stringify(body) }); }
+    catch (e) { throw Object.assign(new Error('Can’t reach Vesta. Check your connection and try again.'), { code: 'offline' }); }
     try { j = await r.json(); } catch (e) {}
     if (!r.ok) throw Object.assign(new Error(j.message || 'Something went wrong (' + r.status + '). Try again.'), { code: j.code || 'unavailable', status: r.status });
     return j;
   };
-  PINO.home = (route, body) => PINO.api('h/' + PINO.household.id + '/' + route, body);
+  VESTA.home = (route, body) => VESTA.api('h/' + VESTA.household.id + '/' + route, body);
 
   /* ---------- screens ---------- */
   let invite = null;   // { id, secret, proof, opened }
@@ -49,9 +49,9 @@ const PINO = { me: null, key: null, households: [], household: null, person: '' 
     screen('Sign in', `<form id="f">${email(was)}<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>${submit('Sign in', 'Signing in…')}</form>
 <button type="button" class="linkish" id="lost">Forgot your password?</button><p class="note">New here? Ask someone in the household to send you an invite link.</p>`, {
       f: async v => {
-        const k = await Keys.fromPassword(v.password, await PINO.api('auth/params', { email: v.email }));
-        await PINO.api('auth/login', { email: v.email, auth: k.auth });
-        const me = await PINO.api('auth/me');
+        const k = await Keys.fromPassword(v.password, await VESTA.api('auth/params', { email: v.email }));
+        await VESTA.api('auth/login', { email: v.email, auth: k.auth });
+        const me = await VESTA.api('auth/me');
         await Keys.keep(me.account, await Keys.aes(await Keys.accountRaw(k, me.key, 'password')));
         await boot();
       },
@@ -61,13 +61,13 @@ const PINO = { me: null, key: null, households: [], household: null, person: '' 
 
   // Signed in, but this browser no longer has the key (some clear it after a while).
   function unlock(me) {
-    screen('Welcome back', `<p class="lede">Enter your password to open Pino on this device again.</p><form id="f">${email(me.email).replace('<input', '<input readonly')}<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>${submit('Open', 'Opening…')}</form><button type="button" class="linkish" id="out">Sign out</button>`, {
+    screen('Welcome back', `<p class="lede">Enter your password to open Vesta on this device again.</p><form id="f">${email(me.email).replace('<input', '<input readonly')}<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>${submit('Open', 'Opening…')}</form><button type="button" class="linkish" id="out">Sign out</button>`, {
       f: async v => {
         const k = await Keys.fromPassword(v.password, me.kdf); let raw;
         try { raw = await Keys.accountRaw(k, me.key, 'password'); } catch (e) { throw new Error('That password isn’t right.'); }
-        PINO.key = await Keys.aes(raw); await Keys.keep(me.account, PINO.key); await boot();
+        VESTA.key = await Keys.aes(raw); await Keys.keep(me.account, VESTA.key); await boot();
       },
-      out: () => PINO.signOut()
+      out: () => VESTA.signOut()
     });
   }
 
@@ -77,26 +77,26 @@ const PINO = { me: null, key: null, households: [], household: null, person: '' 
       f: async v => {
         strong(v.password);
         const c = await Keys.readCode(v.code); if (!c) throw new Error('That code has a typing mistake. It’s seven groups of four letters and numbers.');
-        const { key } = await PINO.api('auth/recover', { email: v.email, auth: c.auth });
+        const { key } = await VESTA.api('auth/recover', { email: v.email, auth: c.auth });
         const raw = await Keys.accountRaw(c, key, 'recovery');
-        await PINO.api('auth/reset', { email: v.email, auth: c.auth, password: await Keys.newPassword(v.password, raw) });
-        const me = await PINO.api('auth/me'); await Keys.keep(me.account, await Keys.aes(raw)); await boot();
+        await VESTA.api('auth/reset', { email: v.email, auth: c.auth, password: await Keys.newPassword(v.password, raw) });
+        const me = await VESTA.api('auth/me'); await Keys.keep(me.account, await Keys.aes(raw)); await boot();
       },
       back: () => signIn(was)
     });
   }
 
   function setup(hasData) {
-    screen('Set up Pino', `<p class="lede">${hasData ? 'Make your account. Everything already in Pino stays, and becomes your household.' : 'Make the first account and your household.'}</p><form id="f" autocomplete="on">
+    screen('Set up Vesta', `<p class="lede">${hasData ? 'Make your account. Everything already in Vesta stays, and becomes your household.' : 'Make the first account and your household.'}</p><form id="f" autocomplete="on">
 <label class="field"><span>Setup code</span><input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-1234" required></label><p class="note">It’s in the server’s log, on the line that says “setup code”.</p>
 ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account', 'Creating…')}</form>`, {
       f: async v => {
         strong(v.password);
         const a = await Keys.newAccount(v.email, v.password);
-        await PINO.api('auth/setup', { code: v.code, ...a.body, household: await Keys.newHousehold(a.key, v.home || 'Our home') });
-        const me = await PINO.api('auth/me'); await Keys.keep(me.account, a.key);
+        await VESTA.api('auth/setup', { code: v.code, ...a.body, household: await Keys.newHousehold(a.key, v.home || 'Our home') });
+        const me = await VESTA.api('auth/me'); await Keys.keep(me.account, a.key);
         if (!hasData) await firstPerson(me.households[0].id, v);
-        else if (store.get('eavesfold.home.me')) await PINO.api('h/' + me.households[0].id + '/claim', { person: store.get('eavesfold.home.me') }).catch(() => {}); // who this device said it was before accounts
+        else if (store.get('vesta.me')) await VESTA.api('h/' + me.households[0].id + '/claim', { person: store.get('vesta.me') }).catch(() => {}); // who this device said it was before accounts
         saveCode(a.code);
       }
     });
@@ -104,43 +104,43 @@ ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account'
   const names = () => `<label class="field"><span>Household name</span><input type="text" name="home" value="Our home" maxlength="40" required></label><label class="field"><span>Your first name</span><input type="text" name="person" autocomplete="given-name" maxlength="24" required></label>`;
   // A new household starts with just the person who made it.
   async function firstPerson(hid, v) {
-    const r = await fetch('/api/h/' + hid + '/doc?path=home/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Eavesfold': '1' }, body: JSON.stringify({ name: v.home, people: [{ id: 'p1', name: v.person, c: 2 }] }) });
+    const r = await fetch('/api/h/' + hid + '/doc?path=home/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Vesta': '1' }, body: JSON.stringify({ name: v.home, people: [{ id: 'p1', name: v.person, c: 2 }] }) });
     if (!r.ok) throw new Error('Couldn’t save the household’s name.');
-    await PINO.api('h/' + hid + '/claim', { person: 'p1' });
+    await VESTA.api('h/' + hid + '/claim', { person: 'p1' });
   }
 
   function saveCode(code) {
     screen('Save your recovery code', `<p class="lede">If you forget your password, this is the only way back into your account. Nobody can reset it for you.</p><div class="code" id="code">${esc(code)}</div>
-<div class="btns"><button type="button" class="btn" id="copy">Copy</button></div><p class="note">Keep it in your password manager, or on paper somewhere safe. Pino won’t show it again, but you can make a new one in Family & settings.</p>
-<button type="button" class="btn primary wide" id="ok">I’ve saved it</button>${ios && !installed() ? '<p class="note">Next, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open Pino from the new icon and sign in there once.</p>' : ''}`, {
+<div class="btns"><button type="button" class="btn" id="copy">Copy</button></div><p class="note">Keep it in your password manager, or on paper somewhere safe. Vesta won’t show it again, but you can make a new one in Family & settings.</p>
+<button type="button" class="btn primary wide" id="ok">I’ve saved it</button>${ios && !installed() ? '<p class="note">Next, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open Vesta from the new icon and sign in there once.</p>' : ''}`, {
       copy: async () => { await navigator.clipboard.writeText(code); setTimeout(() => { $('copy').textContent = 'Copied'; }, 0); },
       ok: () => boot()
     });
   }
 
   async function openInvite(me) {
-    try { invite.proof = await Keys.inviteProof(invite.secret); invite.opened = await PINO.api('auth/invite', { id: invite.id, auth: invite.proof.auth }); invite.raw = await Keys.openInvite(invite.proof, invite.opened.key); }
+    try { invite.proof = await Keys.inviteProof(invite.secret); invite.opened = await VESTA.api('auth/invite', { id: invite.id, auth: invite.proof.auth }); invite.raw = await Keys.openInvite(invite.proof, invite.opened.key); }
     catch (e) {
       if (e.code === 'offline') return offline(e);
       invite = null;
-      return screen('That invite doesn’t work', `<p class="lede">${e.code === 'not_found' ? esc(e.message) : 'The link looks incomplete. Ask for it again.'}</p><button type="button" class="btn primary wide" id="on">Continue to Pino</button>`, { on: () => boot() });
+      return screen('That invite doesn’t work', `<p class="lede">${e.code === 'not_found' ? esc(e.message) : 'The link looks incomplete. Ask for it again.'}</p><button type="button" class="btn primary wide" id="on">Continue to Vesta</button>`, { on: () => boot() });
     }
     const name = esc(await Keys.openLabel(invite.raw, invite.opened.label).catch(() => 'the household'));
-    if (invite.opened.member) { store.set('pino.household', invite.opened.household); invite = null; return boot(); }
+    if (invite.opened.member) { store.set('vesta.household', invite.opened.household); invite = null; return boot(); }
     const use = async (accountKey, account) => {
-      const j = await PINO.api('auth/join', { id: invite.id, auth: invite.proof.auth, key: await Keys.sealHousehold(accountKey, invite.raw), account });
-      PINO.pick(j.household); invite = null;
+      const j = await VESTA.api('auth/join', { id: invite.id, auth: invite.proof.auth, key: await Keys.sealHousehold(accountKey, invite.raw), account });
+      VESTA.pick(j.household); invite = null;
     };
     if (me) {
       return screen('Join ' + name, `<p class="lede">You’ll join as ${esc(me.email)}, and can switch between your households in Family & settings.</p><button type="button" class="btn primary wide" id="on" data-busy="Joining…">Join</button><button type="button" class="linkish" id="no">Not now</button>`, {
-        on: async () => { await use(PINO.key); await boot(); }, no: () => { invite = null; return boot(); }
+        on: async () => { await use(VESTA.key); await boot(); }, no: () => { invite = null; return boot(); }
       });
     }
     screen('Join ' + name, `<p class="lede">You’ve been invited. Make an account to join.</p><form id="f">${email()}${newPw('Password')}${submit('Create account and join', 'Joining…')}</form><button type="button" class="linkish" id="have">I already have an account</button>`, {
       f: async v => {
         strong(v.password);
         const a = await Keys.newAccount(v.email, v.password); await use(a.key, a.body);
-        const me = await PINO.api('auth/me'); await Keys.keep(me.account, a.key); saveCode(a.code);
+        const me = await VESTA.api('auth/me'); await Keys.keep(me.account, a.key); saveCode(a.code);
       },
       have: () => signIn() // boot comes back to the invite afterwards
     });
@@ -148,47 +148,47 @@ ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account'
 
   function noHousehold(me) {
     screen('No household yet', `<p class="lede">${esc(me.email)} isn’t in a household. Open an invite link, or start a new one.</p><form id="f">${names()}${submit('Start a household', 'Starting…')}</form><button type="button" class="linkish" id="out">Sign out</button>`, {
-      f: async v => { await PINO.startHousehold(v); await boot(); }, out: () => PINO.signOut()
+      f: async v => { await VESTA.startHousehold(v); await boot(); }, out: () => VESTA.signOut()
     });
   }
-  const offline = e => screen('Can’t reach Pino', `<p class="lede">${esc(e.message)}</p><button type="button" class="btn primary wide" id="again">Try again</button>`, { again: () => boot() });
+  const offline = e => screen('Can’t reach Vesta', `<p class="lede">${esc(e.message)}</p><button type="button" class="btn primary wide" id="again">Try again</button>`, { again: () => boot() });
 
   /* ---------- used by the app too ---------- */
-  PINO.startHousehold = async v => {
-    const { household } = await PINO.api('auth/household', await Keys.newHousehold(PINO.key, v.home));
-    await firstPerson(household, v); PINO.pick(household);
+  VESTA.startHousehold = async v => {
+    const { household } = await VESTA.api('auth/household', await Keys.newHousehold(VESTA.key, v.home));
+    await firstPerson(household, v); VESTA.pick(household);
   };
   // View choices (which person, which list) belong to one household.
-  PINO.pick = id => { store.set('pino.household', id); store.set('eavesfold.home.ui', null); };
-  PINO.readInvite = text => { const m = /join=([\w-]{6,40})\.([\w-]{43})/.exec(text || ''); return m && { id: m[1], secret: m[2] }; };
-  PINO.signOut = async () => {
-    try { if (window.EF_PUSH) await EF_PUSH.drop(); } catch (e) {}
-    try { await PINO.api('auth/logout', {}); } catch (e) { if (e.status !== 401) throw e; }
+  VESTA.pick = id => { store.set('vesta.household', id); store.set('vesta.ui', null); };
+  VESTA.readInvite = text => { const m = /join=([\w-]{6,40})\.([\w-]{43})/.exec(text || ''); return m && { id: m[1], secret: m[2] }; };
+  VESTA.signOut = async () => {
+    try { if (window.VESTA_PUSH) await VESTA_PUSH.drop(); } catch (e) {}
+    try { await VESTA.api('auth/logout', {}); } catch (e) { if (e.status !== 401) throw e; }
     await Keys.forget();
-    for (const k of ['pino.household', 'eavesfold.home.ui', 'eavesfold.home.me', 'eavesfold.home.local']) store.set(k, null);
+    for (const k of ['vesta.household', 'vesta.ui', 'vesta.me', 'vesta.local']) store.set(k, null);
     location.replace('/');
   };
 
   /* ---------- start ---------- */
   async function boot() {
-    let me; try { me = await PINO.api('auth/me'); } catch (e) { return offline(e); }
+    let me; try { me = await VESTA.api('auth/me'); } catch (e) { return offline(e); }
     if (!me.signedIn) return me.setup ? setup(me.data) : invite ? openInvite(null) : signIn();
-    PINO.me = me; PINO.key = PINO.key || await Keys.kept(me.account);
-    if (!PINO.key) return unlock(me);
-    if (!me.public) Keys.newKeyPair(PINO.key).then(p => PINO.api('auth/key-pair', p)).catch(e => console.warn('key pair', e)); // accounts from before 1.4; tried again next time
+    VESTA.me = me; VESTA.key = VESTA.key || await Keys.kept(me.account);
+    if (!VESTA.key) return unlock(me);
+    if (!me.public) Keys.newKeyPair(VESTA.key).then(p => VESTA.api('auth/key-pair', p)).catch(e => console.warn('key pair', e)); // accounts from before 1.4; tried again next time
     if (invite) return openInvite(me);
-    PINO.households = [];
+    VESTA.households = [];
     for (const h of me.households) {
-      try { const raw = await Keys.openHousehold(PINO.key, h.key); PINO.households.push({ ...h, name: await Keys.openLabel(raw, h.label).catch(() => 'Household') }); }
+      try { const raw = await Keys.openHousehold(VESTA.key, h.key); VESTA.households.push({ ...h, name: await Keys.openLabel(raw, h.label).catch(() => 'Household') }); }
       catch (e) { console.warn('household key', e); }
     }
-    if (me.households.length && !PINO.households.length) { PINO.key = null; await Keys.forget(); return unlock(me); }
-    if (!PINO.households.length) return noHousehold(me);
-    const asked = new URLSearchParams(location.search).get('h'), last = store.get('pino.household');
+    if (me.households.length && !VESTA.households.length) { VESTA.key = null; await Keys.forget(); return unlock(me); }
+    if (!VESTA.households.length) return noHousehold(me);
+    const asked = new URLSearchParams(location.search).get('h'), last = store.get('vesta.household');
     if (asked) history.replaceState(null, '', '/' + location.hash);
-    const by = id => PINO.households.find(h => h.id === id);
-    PINO.household = by(asked) || by(last) || PINO.households[0]; PINO.person = PINO.household.person;
-    if (PINO.household.id !== last) PINO.pick(PINO.household.id);
+    const by = id => VESTA.households.find(h => h.id === id);
+    VESTA.household = by(asked) || by(last) || VESTA.households[0]; VESTA.person = VESTA.household.person;
+    if (VESTA.household.id !== last) VESTA.pick(VESTA.household.id);
     open();
   }
   function open() {
@@ -197,9 +197,9 @@ ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account'
   }
 
   if (!window.isSecureContext || !crypto.subtle) {
-    return screen('Open the secure address', `<p class="lede">Pino needs https to keep your account safe. Open it at <b>https://</b><i>name</i>.<i>your-tailnet</i><b>.ts.net</b>, with Tailscale on.</p>`);
+    return screen('Open the secure address', `<p class="lede">Vesta needs https to keep your account safe. Open it at <b>https://</b><i>name</i>.<i>your-tailnet</i><b>.ts.net</b>, with Tailscale on.</p>`);
   }
-  invite = PINO.readInvite(location.hash);
+  invite = VESTA.readInvite(location.hash);
   if (/join=/.test(location.hash)) { invite = invite || { id: '', secret: '' }; history.replaceState(null, '', '/'); }
   addEventListener('hashchange', () => { if (/join=/.test(location.hash)) location.reload(); });
   boot().catch(e => offline(e));

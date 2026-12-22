@@ -20,9 +20,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bxker/pino/internal/b64"
-	"github.com/bxker/pino/internal/push"
-	"github.com/bxker/pino/internal/testkit"
+	"github.com/bxker/vesta/internal/b64"
+	"github.com/bxker/vesta/internal/push"
+	"github.com/bxker/vesta/internal/testkit"
 )
 
 // phone is the browser's side of RFC 8291.
@@ -145,7 +145,7 @@ func pushSetup(t *testing.T) (*testkit.Kit, *outbox, map[string]phone) {
 		phones[name] = ph
 		s := push.Subscription{Endpoint: "https://web.push.apple.com/" + name}
 		s.Keys.P256dh, s.Keys.Auth = ph.p256dh(), b64.Encode(ph.auth)
-		by, _ := f.Accounts.Session(strings.TrimPrefix(cookies[name], "__Host-pino="))
+		by, _ := f.Accounts.Session(strings.TrimPrefix(cookies[name], "__Host-vesta="))
 		if !f.Push.Subscribe(s, by, push.Prefs{Reminders: true, Changes: true}) {
 			t.Fatal("not subscribed")
 		}
@@ -192,7 +192,7 @@ func TestRequestToThePushService(t *testing.T) {
 	if !bytes.Contains(b64.Decode(parts[1]), []byte(`"aud":"https://web.push.apple.com"`)) {
 		t.Error("audience:", string(b64.Decode(parts[1])))
 	}
-	testkit.Equal(t, o.take(t, phones), "ana: Pino / Notifications are on for this device.")
+	testkit.Equal(t, o.take(t, phones), "ana: Vesta / Notifications are on for this device.")
 
 	o.status = 410
 	f.Want(502, f.Do("POST", "/api/push/test", testkit.JSON, `{"endpoint":"https://web.push.apple.com/ana"}`))

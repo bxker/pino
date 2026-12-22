@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bxker/pino/internal/account"
-	"github.com/bxker/pino/internal/backup"
-	"github.com/bxker/pino/internal/testkit"
+	"github.com/bxker/vesta/internal/account"
+	"github.com/bxker/vesta/internal/backup"
+	"github.com/bxker/vesta/internal/testkit"
 )
 
 func backupsFor(f *testkit.Kit) *backup.Backups {
@@ -38,7 +38,7 @@ func TestNightlyBackups(t *testing.T) {
 	f := testkit.Setup(t)
 	b := backupsFor(f)
 	for _, when := range []string{"2027-01-04 22:00", "2027-01-05 02:59", "2027-01-05 03:00", "2027-01-05 03:01", "2027-01-08 09:00"} {
-		f.OK(b.Nightly(on(when))) // the first at once, and a missed night when Pino is back
+		f.OK(b.Nightly(on(when))) // the first at once, and a missed night when Vesta is back
 	}
 	sameList(t, "kept", b.Labels(), []string{"2027-01-04", "2027-01-05", "2027-01-08"})
 	f.OK(b.Nightly(on("2027-02-04 03:00")))
@@ -107,6 +107,8 @@ func TestRestore(t *testing.T) {
 			t.Error("accepted", bad)
 		}
 	}
+	// A backup from when the app was called Pino counts like any other.
+	f.OK(os.Rename(filepath.Join(b.Dir(), "vesta-2027-01-04.tar.gz"), filepath.Join(b.Dir(), "pino-2027-01-04.tar.gz")))
 	f.OK(b.Restore("2027-01-04", on("2027-01-05 12:00")))
 
 	again := testkit.Start(t, f.Dir)

@@ -3,24 +3,24 @@
 const ACCOUNT = (() => {
   let roster = null, asking = false;
   let backup = null; // when the server last made one
-  const H = () => PINO.household;
+  const H = () => VESTA.household;
   const nameOf = id => id ? (person(id) || {}).name : '';
   async function load() {
     if (asking) return; asking = true;
-    try { roster = await PINO.home('members'); } catch (e) { roster = roster || { members: [], invites: [], error: e.message }; }
+    try { roster = await VESTA.home('members'); } catch (e) { roster = roster || { members: [], invites: [], error: e.message }; }
     asking = false; if (U.view === 'family') render();
   }
   const btn = (act, label, id, cls = 'mini') => `<button type="button" class="${cls}" data-acc="${act}"${id ? ` data-id="${esc(id)}"` : ''}>${label}</button>`;
   function html() {
     if (!roster) { load(); }
-    const r = roster || { members: [], invites: [] }, owner = H().owner, many = PINO.households.length > 1;
+    const r = roster || { members: [], invites: [] }, owner = H().owner, many = VESTA.households.length > 1;
     const row = m => `<div class="entry">${shape(m.person, 26)}<div class="tx"><b>${esc(nameOf(m.person) || m.email)}</b>${m.you ? ' (you)' : ''}<small>${nameOf(m.person) ? esc(m.email) + ' · ' : ''}${m.owner ? 'Owner' : 'Member'}</small>${owner && !m.you ? `<div class="minis">${btn(m.owner ? 'unowner' : 'owner', m.owner ? 'Make a member' : 'Make an owner', m.account)}${btn('remove', 'Remove', m.account)}</div>` : ''}</div></div>`;
     const inv = i => `<div class="entry">${shape(i.person, 26)}<div class="tx"><b>${esc(nameOf(i.person) || 'Someone')}</b><small>Invited · link works until ${esc(dayLabel(ymd(new Date(i.expires))))}</small></div>${btn('cancel', 'Cancel', i.id)}</div>`;
     return `<h2>Who can open this household</h2>${r.error ? `<p class="note">${esc(r.error)}</p>` : ''}${roster ? r.members.map(row).join('') + r.invites.map(inv).join('') : '<p class="note" style="margin-top:0">Loading…</p>'}
 <div class="btns">${btn('invite', 'Invite someone', '', 'btn primary')}</div><p class="note">Everyone here sees and can change everything in this household. ${owner ? 'As an owner, you can remove people.' : 'Only an owner can remove people.'}</p>
-<h2>Your households</h2>${PINO.households.map(h => `<div class="entry"><div class="tx"><b>${esc(h.id === H().id ? HOME.name || h.name : h.name)}</b><small>${h.id === H().id ? 'Open now' : h.owner ? 'Owner' : 'Member'}</small></div>${h.id === H().id ? (many ? btn('leave', 'Leave') : '') : btn('switch', 'Open', h.id)}</div>`).join('')}
+<h2>Your households</h2>${VESTA.households.map(h => `<div class="entry"><div class="tx"><b>${esc(h.id === H().id ? HOME.name || h.name : h.name)}</b><small>${h.id === H().id ? 'Open now' : h.owner ? 'Owner' : 'Member'}</small></div>${h.id === H().id ? (many ? btn('leave', 'Leave') : '') : btn('switch', 'Open', h.id)}</div>`).join('')}
 <div class="btns">${btn('new-home', 'New household', '', 'btn')}${btn('join', 'Join with a link', '', 'btn')}</div>
-<h2>Your account</h2><p class="note" style="margin-top:0">Signed in as ${esc(PINO.me.email)}.</p><div class="btns">${btn('devices', 'Signed-in devices', '', 'btn')}${btn('password', 'Change password', '', 'btn')}${btn('recovery', 'New recovery code', '', 'btn')}${btn('sign-out', 'Sign out', '', 'btn')}</div>`;
+<h2>Your account</h2><p class="note" style="margin-top:0">Signed in as ${esc(VESTA.me.email)}.</p><div class="btns">${btn('devices', 'Signed-in devices', '', 'btn')}${btn('password', 'Change password', '', 'btn')}${btn('recovery', 'New recovery code', '', 'btn')}${btn('sign-out', 'Sign out', '', 'btn')}</div>`;
   }
 
   const say = m => `<p class="err" id="acc-err" role="alert">${m || ''}</p>`;
@@ -28,10 +28,10 @@ const ACCOUNT = (() => {
   const who = `<input type="email" value="" autocomplete="username" class="vh" tabindex="-1" aria-hidden="true" readonly>`;
   const form = (kind, body, label, busy) => `<form data-acc-form="${kind}">${body}${say()}<button type="submit" class="btn primary wide" data-busy="${busy}">${label}</button></form>`;
   const sure = (title, text, act, id, label) => openSheet(shead(title) + `<p class="lede">${text}</p>${say()}<button type="button" class="btn danger wide" data-acc="${act}!" data-id="${esc(id || '')}">${label}</button>`);
-  const withEmail = f => { const e = $('sheet-in').querySelector('input[autocomplete=username]'); if (e) e.value = PINO.me.email; };
+  const withEmail = f => { const e = $('sheet-in').querySelector('input[autocomplete=username]'); if (e) e.value = VESTA.me.email; };
 
   async function devices() {
-    const { devices } = await PINO.api('auth/devices');
+    const { devices } = await VESTA.api('auth/devices');
     const ago = t => Date.now() - t < 2 * 36e5 ? 'in the last couple of hours' : dayLabel(ymd(new Date(t))).toLowerCase();
     openSheet(shead('Signed-in devices') + devices.map(d => `<div class="entry"><div class="tx"><b>${esc(d.device)}</b>${d.current ? ' (this one)' : ''}<small>Last used ${esc(ago(d.seen))} · signed in ${esc(dayLabel(ymd(new Date(d.created))).toLowerCase())}</small></div>${d.current ? '' : btn('device', 'Sign out', d.id)}</div>`).join('') + '<p class="note">Lost a phone? Sign it out here, then change your password.</p>' + say());
   }
@@ -44,28 +44,28 @@ const ACCOUNT = (() => {
   /* what the buttons do */
   const acts = {
     invite, devices,
-    share: async (id, el) => { const url = el.dataset.url; try { await navigator.share({ title: 'Pino', text: 'Join our household on Pino', url }); } catch (e) { if (e.name !== 'AbortError') throw e; } },
+    share: async (id, el) => { const url = el.dataset.url; try { await navigator.share({ title: 'Vesta', text: 'Join our household on Vesta', url }); } catch (e) { if (e.name !== 'AbortError') throw e; } },
     copy: async (id, el) => { await navigator.clipboard.writeText(el.dataset.url); toast('Copied'); },
-    cancel: async id => { await PINO.home('cancel-invite', { id }); await load(); toast('Invite cancelled'); },
-    owner: async id => { await PINO.home('owner', { account: id, owner: true }); await load(); },
-    unowner: async id => { await PINO.home('owner', { account: id, owner: false }); await load(); },
+    cancel: async id => { await VESTA.home('cancel-invite', { id }); await load(); toast('Invite cancelled'); },
+    owner: async id => { await VESTA.home('owner', { account: id, owner: true }); await load(); },
+    unowner: async id => { await VESTA.home('owner', { account: id, owner: false }); await load(); },
     remove: id => { const m = roster.members.find(x => x.account === id); sure('Remove ' + esc(nameOf(m.person) || m.email) + '?', 'They lose access right away. What they added stays.', 'remove', id, 'Remove'); },
-    'remove!': async id => { await PINO.home('remove-member', { account: id }); closeSheet(); await load(); toast('Removed'); },
+    'remove!': async id => { await VESTA.home('remove-member', { account: id }); closeSheet(); await load(); toast('Removed'); },
     leave: () => sure('Leave this household?', 'You’ll need a new invite to come back. What you added stays.', 'leave', '', 'Leave'),
-    'leave!': async () => { await PINO.home('remove-member', { account: PINO.me.account }); PINO.pick(null); location.replace('/'); },
-    switch: id => { PINO.pick(id); location.replace('/'); },
+    'leave!': async () => { await VESTA.home('remove-member', { account: VESTA.me.account }); VESTA.pick(null); location.replace('/'); },
+    switch: id => { VESTA.pick(id); location.replace('/'); },
     'new-home': () => openSheet(shead('New household') + '<p class="lede">It has its own people and data, separate from this one.</p>' + form('new-home', '<label class="field"><span>Household name</span><input type="text" name="home" maxlength="40" required></label><label class="field"><span>Your first name there</span><input type="text" name="person" maxlength="24" autocomplete="given-name" required></label>', 'Start household', 'Starting…')),
     join: () => openSheet(shead('Join with a link') + form('join', '<label class="field"><span>Invite link</span><input type="text" name="link" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…" required></label>', 'Continue', 'Opening…')),
-    device: async id => { await PINO.api('auth/remove-device', { id }); await devices(); toast('Signed out'); },
+    device: async id => { await VESTA.api('auth/remove-device', { id }); await devices(); toast('Signed out'); },
     password: () => { openSheet(shead('Change password') + '<p class="lede">Your other devices will be signed out.</p>' + form('password', who + pw('old', 'Current password', 'current-password') + pw('next', 'New password', 'new-password') + '<p class="note">At least 12 characters.</p>', 'Change password', 'Changing…')); withEmail(); },
     recovery: () => { openSheet(shead('New recovery code') + '<p class="lede">The old code stops working.</p>' + form('recovery', who + pw('old', 'Your password', 'current-password'), 'Make a new code', 'Making…')); withEmail(); },
     'sign-out': () => sure('Sign out?', 'You’ll need your password to sign in again. Notifications stop on this device.', 'sign-out', '', 'Sign out'),
-    'sign-out!': () => PINO.signOut()
+    'sign-out!': () => VESTA.signOut()
   };
   // The account key itself, which only the password can bring back out.
   async function unlocked(password) {
-    const k = await Keys.fromPassword(password, PINO.me.kdf);
-    try { return { auth: k.auth, raw: await Keys.accountRaw(k, PINO.me.key, 'password') }; } catch (e) { throw new Error('That password isn’t right.'); }
+    const k = await Keys.fromPassword(password, VESTA.me.kdf);
+    try { return { auth: k.auth, raw: await Keys.accountRaw(k, VESTA.me.key, 'password') }; } catch (e) { throw new Error('That password isn’t right.'); }
   }
   const forms = {
     async invite(v) {
@@ -74,23 +74,23 @@ const ACCOUNT = (() => {
         if (!v.name.trim()) throw new Error('Add their first name.');
         const h = JSON.parse(JSON.stringify(HOME)); pid = uid('p'); h.people.push({ id: pid, name: v.name.trim(), c: h.people.length % 5 }); saveHome(h, 'edited');
       }
-      const i = await Keys.newInvite(await Keys.openHousehold(PINO.key, H().key));
-      const { id } = await PINO.home('invite', { auth: i.auth, key: i.key, person: pid });
+      const i = await Keys.newInvite(await Keys.openHousehold(VESTA.key, H().key));
+      const { id } = await VESTA.home('invite', { auth: i.auth, key: i.key, person: pid });
       const url = location.origin + '/#join=' + id + '.' + i.secret; load();
       openSheet(shead('Invite for ' + esc(nameOf(pid))) + `<p class="lede">Send this link only to ${esc(nameOf(pid))}. Whoever opens it first can join. They need to reach this address too, so on a tailnet they need Tailscale on.</p><div class="code small">${esc(url)}</div><div class="btns">${navigator.share ? `<button type="button" class="btn primary" data-acc="share" data-url="${esc(url)}">Send</button>` : ''}<button type="button" class="btn" data-acc="copy" data-url="${esc(url)}">Copy</button></div>` + say());
     },
-    async 'new-home'(v) { await PINO.startHousehold(v); location.replace('/'); },
-    async join(v) { const i = PINO.readInvite(v.link); if (!i) throw new Error('That isn’t a complete invite link.'); location.href = '/#join=' + i.id + '.' + i.secret; },
+    async 'new-home'(v) { await VESTA.startHousehold(v); location.replace('/'); },
+    async join(v) { const i = VESTA.readInvite(v.link); if (!i) throw new Error('That isn’t a complete invite link.'); location.href = '/#join=' + i.id + '.' + i.secret; },
     async password(v) {
       if (v.next.length < 12) throw new Error('Use at least 12 characters for the new password.');
       const u = await unlocked(v.old), password = await Keys.newPassword(v.next, u.raw);
-      await PINO.api('auth/password', { auth: u.auth, password });
-      PINO.me.kdf = password.kdf; PINO.me.key = password.key; closeSheet(); toast('Password changed');
+      await VESTA.api('auth/password', { auth: u.auth, password });
+      VESTA.me.kdf = password.kdf; VESTA.me.key = password.key; closeSheet(); toast('Password changed');
     },
     async recovery(v) {
       const u = await unlocked(v.old), r = await Keys.newRecovery(u.raw);
-      await PINO.api('auth/recovery', { auth: u.auth, recovery: r.body });
-      openSheet(shead('Your new recovery code') + `<p class="lede">Save it somewhere safe. Pino won’t show it again.</p><div class="code">${esc(r.code)}</div><div class="btns"><button type="button" class="btn" data-acc="copy" data-url="${esc(r.code)}">Copy</button><button type="button" class="btn primary" data-act="close">I’ve saved it</button></div>` + say());
+      await VESTA.api('auth/recovery', { auth: u.auth, recovery: r.body });
+      openSheet(shead('Your new recovery code') + `<p class="lede">Save it somewhere safe. Vesta won’t show it again.</p><div class="code">${esc(r.code)}</div><div class="btns"><button type="button" class="btn" data-acc="copy" data-url="${esc(r.code)}">Copy</button><button type="button" class="btn primary" data-act="close">I’ve saved it</button></div>` + say());
     }
   };
   async function attempt(btn, f) {
@@ -107,12 +107,12 @@ const ACCOUNT = (() => {
   // The server only sees the household's name sealed, so whoever renames it seals it again.
   async function named(name) {
     if (!name || name === H().name) return; H().name = name;
-    try { await PINO.home('label', { label: await Keys.sealLabel(await Keys.openHousehold(PINO.key, H().key), name) }); } catch (e) { console.warn('name', e); }
+    try { await VESTA.home('label', { label: await Keys.sealLabel(await Keys.openHousehold(VESTA.key, H().key), name) }); } catch (e) { console.warn('name', e); }
   }
-  async function claim(pid) { await PINO.home('claim', { person: pid }); PINO.person = H().person = pid; roster = null; }
+  async function claim(pid) { await VESTA.home('claim', { person: pid }); VESTA.person = H().person = pid; roster = null; }
   const taken = pid => !!roster && roster.members.some(m => m.person === pid && !m.you);
   function backupNote() {
-    if (!backup) { backup = {}; PINO.api('backup').then(b => { backup = b; if (U.view === 'family') render(); }, () => {}); }
+    if (!backup) { backup = {}; VESTA.api('backup').then(b => { backup = b; if (U.view === 'family') render(); }, () => {}); }
     if (backup.on === undefined) return '';
     if (!backup.on) return '<p class="note">The server isn’t making backups of its own. Whoever runs it can turn them on.</p>';
     const d = backup.last && new Date(backup.last), late = !d || Date.now() - backup.last > 48 * 36e5;
