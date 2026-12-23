@@ -26,6 +26,7 @@ import (
 	"github.com/bxker/vesta/internal/account"
 	"github.com/bxker/vesta/internal/backup"
 	"github.com/bxker/vesta/internal/household"
+	"github.com/bxker/vesta/internal/oidc"
 	"github.com/bxker/vesta/internal/push"
 	"github.com/bxker/vesta/internal/server"
 	"github.com/bxker/vesta/web"
@@ -74,6 +75,13 @@ func run() error {
 			return err
 		}
 	}
+	provider, err := oidc.New(oidc.Config{
+		Issuer: os.Getenv("VESTA_OIDC_ISSUER"), ID: os.Getenv("VESTA_OIDC_CLIENT_ID"), Secret: os.Getenv("VESTA_OIDC_CLIENT_SECRET"),
+		Name: env("VESTA_OIDC_NAME", "single sign-on"),
+	})
+	if err != nil {
+		return err
+	}
 	dataDir := env("DATA_DIR", "/data")
 	var bk *backup.Backups
 	if dir := os.Getenv("VESTA_BACKUP_DIR"); dir != "" {
@@ -100,7 +108,7 @@ func run() error {
 	}
 	srv := server.New(app, homes, push, strings.Split(os.Getenv("VESTA_HOSTS"), ","))
 
-	srv.Backups = bk
+	srv.Backups, srv.Provider = bk, provider
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

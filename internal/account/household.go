@@ -40,6 +40,7 @@ type Profile struct {
 	KDF      KDF    `json:"kdf"`
 	Key      string `json:"key"`
 	KeyPair
+	Logins     []LoginInfo  `json:"logins"`
 	Households []Membership `json:"households"`
 }
 
@@ -47,7 +48,10 @@ func (a *Accounts) Profile(s Session) Profile {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	x := a.st.Accounts[s.Account]
-	out := Profile{true, x.ID, x.Email, x.KDF, x.Key, x.KeyPair, []Membership{}}
+	out := Profile{true, x.ID, x.Email, x.KDF, x.Key, x.KeyPair, []LoginInfo{}, []Membership{}}
+	for _, l := range x.Logins {
+		out.Logins = append(out.Logins, LoginInfo{l.ID, l.Label})
+	}
 	for _, m := range a.st.Members {
 		if m.Account == x.ID {
 			out.Households = append(out.Households, Membership{m.Household, a.st.Households[m.Household].Label, m.Key, m.Owner, m.Person})

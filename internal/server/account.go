@@ -130,8 +130,12 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 	case "me":
 		me, token, ok := s.session(r)
 		if !ok {
-			out := map[string]bool{"signedIn": false, "setup": s.accounts.NeedsSetup()}
-			if out["setup"] { // is there anything from before accounts to take over?
+			setup := s.accounts.NeedsSetup()
+			out := map[string]any{"signedIn": false, "setup": setup}
+			if name := s.providerName(); name != "" {
+				out["provider"] = name
+			}
+			if setup { // is there anything from before accounts to take over?
 				hm, err := s.homes.Get(account.Household{})
 				out["data"] = err == nil && hm.Count() > 0
 			}
@@ -139,7 +143,10 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 			return
 		}
 		setCookie(w, r, token)
-		sendJSON(w, 200, s.accounts.Profile(me))
+		sendJSON(w, 200, struct {
+			account.Profile
+			Provider string `json:"provider,omitempty"`
+		}{s.accounts.Profile(me), s.providerName()})
 		return
 	case "params":
 		var in struct{ Email string }
@@ -162,6 +169,19 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 		if read(w, r, &in) {
 			entered(s.accounts.Login(in.Email, in.Auth, device))
 		}
+		return
+	case "provider":
+		var in struct{}
+		if read(w, r, &in) {
+			s.beginProvider(w, r, nil)
+		}
+		return
+	case "provider/callback":
+		if r.Method != http.MethodGet {
+			refuse(w, 405, "invalid_argument", "method")
+			return
+		}
+		s.callback(w, r)
 		return
 	case "recover":
 		var in struct{ Email, Auth string }
@@ -235,6 +255,20 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 		}
 		if read(w, r, &in) {
 			done(w, nil, s.accounts.ChangeRecovery(me, in.Auth, in.Recovery))
+		}
+	case "provider/link":
+		var in struct{ Auth string }
+		if read(w, r, &in) {
+			if err := s.accounts.Confirm(me, in.Auth); err != nil {
+				fail(w, err)
+				return
+			}
+			s.beginProvider(w, r, &me)
+		}
+	case "provider/unlink":
+		var in struct{ ID string }
+		if read(w, r, &in) {
+			done(w, nil, s.accounts.Unlink(me, in.ID))
 		}
 	case "key-pair":
 		var in account.KeyPair

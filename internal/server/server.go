@@ -4,6 +4,7 @@ package server
 
 import (
 	"bytes"
+	"crypto/cipher"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +26,7 @@ import (
 	"github.com/bxker/vesta/internal/account"
 	"github.com/bxker/vesta/internal/backup"
 	"github.com/bxker/vesta/internal/household"
+	"github.com/bxker/vesta/internal/oidc"
 	"github.com/bxker/vesta/internal/push"
 	"github.com/bxker/vesta/internal/statefile"
 	"github.com/bxker/vesta/internal/store"
@@ -50,10 +52,12 @@ type Server struct {
 	push     *push.Service
 	hosts    map[string]bool
 	Backups  *backup.Backups // nil when off
+	Provider *oidc.Provider  // nil when off
+	flowKey  cipher.AEAD
 }
 
 func New(app fs.FS, hs *household.Homes, p *push.Service, hosts []string) *Server {
-	s := &Server{app: app, homes: hs, accounts: hs.Accounts, push: p, hosts: map[string]bool{"localhost": true}}
+	s := &Server{app: app, homes: hs, accounts: hs.Accounts, push: p, hosts: map[string]bool{"localhost": true}, flowKey: newFlowKey()}
 	for _, h := range hosts {
 		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
 			s.hosts[h] = true
@@ -144,7 +148,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Every request but probes, with its source address (shows which path traffic arrives by).
 	addr, _, _ := net.SplitHostPort(r.RemoteAddr)
-	log.Printf("%s %s %s %q %q", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), addr, r.Method, r.Host, r.RequestURI)
+	asked := r.RequestURI
+	if p == callbackPath {
+		asked = p // the rest is a sign-in code
+	}
+	log.Printf("%s %s %s %q %q", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), addr, r.Method, r.Host, asked)
 	if !s.hostOK(r.Host) {
 		log.Printf("refused Host %q", r.Host)
 		text(w, 421, "Unknown host")

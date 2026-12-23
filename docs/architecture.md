@@ -11,6 +11,7 @@ internal/
   backup            nightly archives, and restoring them
   b64               base64url, the way keys and tokens are written
   household         opens each household's data
+  oidc              signing in through an OpenID Connect provider
   push              notifications: keys, encryption (RFC 8291), sending
   reminder          what is due when
   server            every route, and who may call it
@@ -44,6 +45,14 @@ password or recovery code -> account key -> household key -> (next) the data
 ```
 
 [encryption.md](encryption.md) has the design for encrypting the data, and how far it is.
+
+## Signing in with a provider
+
+`oidc` does the authorization code flow with PKCE and checks the ID token; `server/provider.go` sends
+the browser there and takes it back; `account/provider.go` decides which account an identity opens.
+What belongs to one try (state, nonce, PKCE verifier) stays in the browser in a sealed cookie for
+ten minutes, so the server keeps nothing for tries nobody finishes. That cookie is `SameSite=Lax`,
+because the way back starts at another site. The session's own cookie stays `Strict`.
 
 ## The browser
 

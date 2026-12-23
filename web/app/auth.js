@@ -23,6 +23,14 @@ const VESTA = { me: null, key: null, households: [], household: null, person: ''
 
   /* ---------- screens ---------- */
   let invite = null;   // { id, secret, proof, opened }
+  let provider = '', came = ''; // the sign-in provider's name, and what came of going there
+  const CAME = {
+    not_linked: 'That sign-in isn’t linked to a Vesta account yet. Sign in with your password, then link it in Family & settings.',
+    taken: 'That sign-in is already linked to another Vesta account.', too_many: 'Your account has the most sign-ins it can have. Remove one first.',
+    sign_in: 'You were signed out in the meantime. Sign in and link it again.', cancelled: 'Sign-in was cancelled.', expired: 'That took too long. Try again.', failed: 'That sign-in didn’t work. Try again, or use your password.'
+  };
+  // The way back from the provider ends here with a page load, so nothing is lost by leaving.
+  VESTA.toProvider = async (route, body) => { location.assign((await VESTA.api(route, body)).url); await new Promise(r => setTimeout(r, 8000)); };
   function screen(title, html, on = {}) {
     document.body.classList.add('signin');
     $('app').innerHTML = `<div class="gate"><img src="icon-180.png" alt="" width="64" height="64"><h1 id="screen-title" tabindex="-1">${title}</h1>${html}<p class="err" id="gate-err" role="alert"></p></div>`;
@@ -47,6 +55,7 @@ const VESTA = { me: null, key: null, households: [], household: null, person: ''
 
   function signIn(was) {
     screen('Sign in', `<form id="f">${email(was)}<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>${submit('Sign in', 'Signing in…')}</form>
+${provider && !invite ? `<button type="button" class="btn wide" id="other" data-busy="Opening…">Sign in with ${esc(provider)}</button>` : ''}
 <button type="button" class="linkish" id="lost">Forgot your password?</button><p class="note">New here? Ask someone in the household to send you an invite link.</p>`, {
       f: async v => {
         const k = await Keys.fromPassword(v.password, await VESTA.api('auth/params', { email: v.email }));
@@ -55,25 +64,29 @@ const VESTA = { me: null, key: null, households: [], household: null, person: ''
         await Keys.keep(me.account, await Keys.aes(await Keys.accountRaw(k, me.key, 'password')));
         await boot();
       },
+      other: () => VESTA.toProvider('auth/provider', {}),
       lost: () => recover(($('f').email || {}).value)
     });
+    if (CAME[came]) $('gate-err').textContent = CAME[came];
+    came = '';
   }
 
   // Signed in, but this browser no longer has the key (some clear it after a while).
   function unlock(me) {
-    screen('Welcome back', `<p class="lede">Enter your password to open Vesta on this device again.</p><form id="f">${email(me.email).replace('<input', '<input readonly')}<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>${submit('Open', 'Opening…')}</form><button type="button" class="linkish" id="out">Sign out</button>`, {
+    screen(came ? 'Unlock Vesta' : 'Welcome back', `<p class="lede">${came ? 'You’re signed in. Your Vesta password opens your household on this device. You only need it once here.' : 'Enter your password to open Vesta on this device again.'}</p><form id="f">${email(me.email).replace('<input', '<input readonly')}<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>${submit('Open', 'Opening…')}</form><button type="button" class="linkish" id="lost">Forgot your password?</button><button type="button" class="linkish" id="out">Sign out</button>`, {
       f: async v => {
         const k = await Keys.fromPassword(v.password, me.kdf); let raw;
         try { raw = await Keys.accountRaw(k, me.key, 'password'); } catch (e) { throw new Error('That password isn’t right.'); }
         VESTA.key = await Keys.aes(raw); await Keys.keep(me.account, VESTA.key); await boot();
       },
+      lost: () => recover(me.email, () => unlock(me)),
       out: () => VESTA.signOut()
     });
   }
 
-  function recover(was) {
+  function recover(was, back = () => signIn(was)) {
     screen('Use your recovery code', `<p class="lede">It’s the long code you saved when you made your account. You’ll set a new password, and your other devices will be signed out.</p><form id="f">${email(was)}<label class="field"><span>Recovery code</span><input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>${newPw('New password')}${submit('Set new password', 'Setting…')}</form>
-<button type="button" class="linkish" id="back">Back to sign in</button><p class="note">Lost the code too? If someone else is in your household, they can invite you again with a new account. Nothing in the household is lost.</p>`, {
+<button type="button" class="linkish" id="back">Back</button><p class="note">Lost the code too? If someone else is in your household, they can invite you again with a new account. Nothing in the household is lost.</p>`, {
       f: async v => {
         strong(v.password);
         const c = await Keys.readCode(v.code); if (!c) throw new Error('That code has a typing mistake. It’s seven groups of four letters and numbers.');
@@ -82,7 +95,7 @@ const VESTA = { me: null, key: null, households: [], household: null, person: ''
         await VESTA.api('auth/reset', { email: v.email, auth: c.auth, password: await Keys.newPassword(v.password, raw) });
         const me = await VESTA.api('auth/me'); await Keys.keep(me.account, await Keys.aes(raw)); await boot();
       },
-      back: () => signIn(was)
+      back
     });
   }
 
@@ -172,6 +185,7 @@ ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account'
   /* ---------- start ---------- */
   async function boot() {
     let me; try { me = await VESTA.api('auth/me'); } catch (e) { return offline(e); }
+    provider = me.provider || '';
     if (!me.signedIn) return me.setup ? setup(me.data) : invite ? openInvite(null) : signIn();
     VESTA.me = me; VESTA.key = VESTA.key || await Keys.kept(me.account);
     if (!VESTA.key) return unlock(me);
@@ -187,6 +201,7 @@ ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account'
     const asked = new URLSearchParams(location.search).get('h'), last = store.get('vesta.household');
     if (asked) history.replaceState(null, '', '/' + location.hash);
     const by = id => VESTA.households.find(h => h.id === id);
+    VESTA.notice = came === 'linked' ? 'Linked. You can sign in that way now.' : CAME[came] || ''; came = '';
     VESTA.household = by(asked) || by(last) || VESTA.households[0]; VESTA.person = VESTA.household.person;
     if (VESTA.household.id !== last) VESTA.pick(VESTA.household.id);
     open();
@@ -199,6 +214,7 @@ ${email()}${newPw('Password')}${hasData ? '' : names()}${submit('Create account'
   if (!window.isSecureContext || !crypto.subtle) {
     return screen('Open the secure address', `<p class="lede">Vesta needs https to keep your account safe. Open it at <b>https://</b><i>name</i>.<i>your-tailnet</i><b>.ts.net</b>, with Tailscale on.</p>`);
   }
+  const back = /^#provider=([\w-]+)$/.exec(location.hash); if (back) { came = back[1]; history.replaceState(null, '', '/' + (came === 'linked' ? '#family' : '')); }
   invite = VESTA.readInvite(location.hash);
   if (/join=/.test(location.hash)) { invite = invite || { id: '', secret: '' }; history.replaceState(null, '', '/'); }
   addEventListener('hashchange', () => { if (/join=/.test(location.hash)) location.reload(); });

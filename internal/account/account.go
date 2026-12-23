@@ -69,7 +69,8 @@ type account struct {
 	RecoverAuth string `json:"recoverAuth"` // SHA-256 of the proof
 	RecoverKey  string `json:"recoverKey"`
 	KeyPair
-	Created int64 `json:"created"`
+	Logins  []login `json:"logins,omitempty"` // at a sign-in provider
+	Created int64   `json:"created"`
 }
 
 type Household struct {
