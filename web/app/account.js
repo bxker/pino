@@ -20,7 +20,14 @@ const ACCOUNT = (() => {
 <div class="btns">${btn('invite', 'Invite someone', '', 'btn primary')}</div><p class="note">Everyone here sees and can change everything in this household. ${owner ? 'As an owner, you can remove people.' : 'Only an owner can remove people.'}</p>
 <h2>Your households</h2>${VESTA.households.map(h => `<div class="entry"><div class="tx"><b>${esc(h.id === H().id ? HOME.name || h.name : h.name)}</b><small>${h.id === H().id ? 'Open now' : h.owner ? 'Owner' : 'Member'}</small></div>${h.id === H().id ? (many ? btn('leave', 'Leave') : '') : btn('switch', 'Open', h.id)}</div>`).join('')}
 <div class="btns">${btn('new-home', 'New household', '', 'btn')}${btn('join', 'Join with a link', '', 'btn')}</div>
-<h2>Your account</h2><p class="note" style="margin-top:0">Signed in as ${esc(VESTA.me.email)}.</p><div class="btns">${btn('devices', 'Signed-in devices', '', 'btn')}${btn('password', 'Change password', '', 'btn')}${btn('recovery', 'New recovery code', '', 'btn')}${btn('sign-out', 'Sign out', '', 'btn')}</div>`;
+<h2>Your account</h2><p class="note" style="margin-top:0">Signed in as ${esc(VESTA.me.email)}.</p><div class="btns">${btn('devices', 'Signed-in devices', '', 'btn')}${btn('password', 'Change password', '', 'btn')}${btn('recovery', 'New recovery code', '', 'btn')}${btn('sign-out', 'Sign out', '', 'btn')}</div>${providers()}`;
+  }
+
+  // Other ways to sign in. Links stay listed when the provider is off, so they can be removed.
+  function providers() {
+    const { provider, logins = [] } = VESTA.me; if (!provider && !logins.length) return '';
+    return `<h2>Other ways to sign in</h2>${logins.map(l => `<div class="entry"><div class="tx"><b>${esc(l.label || 'Linked sign-in')}</b><small>${provider ? esc(provider) : 'Off on this server'}</small></div>${btn('unlink', 'Remove', l.id)}</div>`).join('')}
+${provider ? `<div class="btns">${btn('link', 'Link ' + esc(provider), '', 'btn')}</div>` : ''}<p class="note">Your password still works, and you need it once on each new device to unlock your household.</p>`;
   }
 
   const say = m => `<p class="err" id="acc-err" role="alert">${m || ''}</p>`;
@@ -59,6 +66,9 @@ const ACCOUNT = (() => {
     device: async id => { await VESTA.api('auth/remove-device', { id }); await devices(); toast('Signed out'); },
     password: () => { openSheet(shead('Change password') + '<p class="lede">Your other devices will be signed out.</p>' + form('password', who + pw('old', 'Current password', 'current-password') + pw('next', 'New password', 'new-password') + '<p class="note">At least 12 characters.</p>', 'Change password', 'Changing…')); withEmail(); },
     recovery: () => { openSheet(shead('New recovery code') + '<p class="lede">The old code stops working.</p>' + form('recovery', who + pw('old', 'Your password', 'current-password'), 'Make a new code', 'Making…')); withEmail(); },
+    link: () => { openSheet(shead('Link ' + esc(VESTA.me.provider)) + '<p class="lede">You’ll sign in there next, then come back here.</p>' + form('link', who + pw('old', 'Your Vesta password', 'current-password'), 'Continue', 'Opening…')); withEmail(); },
+    unlink: id => sure('Remove this sign-in?', 'You can still sign in with your password.', 'unlink', id, 'Remove'),
+    'unlink!': async id => { await VESTA.api('auth/provider/unlink', { id }); VESTA.me.logins = VESTA.me.logins.filter(l => l.id !== id); closeSheet(); render(); toast('Removed'); },
     'sign-out': () => sure('Sign out?', 'You’ll need your password to sign in again. Notifications stop on this device.', 'sign-out', '', 'Sign out'),
     'sign-out!': () => VESTA.signOut()
   };
@@ -87,6 +97,7 @@ const ACCOUNT = (() => {
       await VESTA.api('auth/password', { auth: u.auth, password });
       VESTA.me.kdf = password.kdf; VESTA.me.key = password.key; closeSheet(); toast('Password changed');
     },
+    async link(v) { const u = await unlocked(v.old); await VESTA.toProvider('auth/provider/link', { auth: u.auth }); },
     async recovery(v) {
       const u = await unlocked(v.old), r = await Keys.newRecovery(u.raw);
       await VESTA.api('auth/recovery', { auth: u.auth, recovery: r.body });
@@ -122,3 +133,4 @@ const ACCOUNT = (() => {
 })();
 if (homeSaved) ACCOUNT.named(HOME.name);
 if (U.view === 'family') render();
+if (VESTA.notice) toast(VESTA.notice);

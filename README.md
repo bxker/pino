@@ -25,6 +25,7 @@ docker run -p 8080:8080 -v vesta-data:/data -e TZ=Europe/London ghcr.io/bxker/ve
 | `VESTA_BACKUP_DIR` | Where to write nightly backups, such as `/backups` (off when not set) |
 | `VESTA_RESTORE` | A backup to put back at the next start (see Backups) |
 | `VESTA_PUSH_SUBJECT` | Contact URL sent to push services |
+| `VESTA_OIDC_…` | Another way to sign in (see Sign in with a provider) |
 
 Then open it and enter the setup code from the log (`docker logs`). That makes the first
 account, which owns the first household. If the folder already had data from before Vesta had
@@ -81,6 +82,29 @@ doesn't start, and its log lists the ones there are.
   member take effect at once, live updates and notifications included.
 - Repeated wrong passwords and codes are slowed down, for each account.
 - Emails are only names to sign in with. Vesta sends no mail and doesn't check them.
+
+## Sign in with a provider
+
+If you already have single sign-on for your other apps, such as Dex or Keycloak, Vesta can use it
+too. It works with any OpenID Connect provider:
+
+| Variable | What it does |
+| --- | --- |
+| `VESTA_OIDC_ISSUER` | The provider's address, exactly as it calls itself; https |
+| `VESTA_OIDC_CLIENT_ID`, `VESTA_OIDC_CLIENT_SECRET` | From registering Vesta there |
+| `VESTA_OIDC_NAME` | The button's text: "Sign in with …" (`single sign-on` when not set) |
+
+Register `https://<vesta's address>/api/auth/provider/callback` as the redirect address. Vesta's
+server must be able to reach the provider as well, not only the browser.
+
+- **Everyone links it themselves,** in Family & settings, with their password. A matching email
+  opens nothing, so signing up at the provider doesn't let anyone in. New people still need an
+  invite.
+- **The Vesta password is still needed once on each new device.** The provider says who you are, but
+  can't open your keys.
+- **The password keeps working,** so a provider that is down or gone locks nobody out.
+- Until the data is encrypted, whoever controls the provider can read the households of the accounts
+  linked to it, even without the password. Use one you run or trust.
 
 ## Work on it
 
