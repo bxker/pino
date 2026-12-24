@@ -201,6 +201,18 @@ func TestRequestToThePushService(t *testing.T) {
 	}
 }
 
+// "Test with Vesta closed": the test waits, so the app can be closed before it arrives.
+func TestATestCanWaitForTheAppToClose(t *testing.T) {
+	f, o, phones := pushSetup(t)
+	f.Push.SetLater(100 * time.Millisecond)
+	body := `{"endpoint":"https://web.push.apple.com/ana","later":true}`
+	f.Want(202, f.Do("POST", "/api/push/test", testkit.JSON, body))
+	f.Want(202, f.Do("POST", "/api/push/test", testkit.JSON, body)) // one is waiting already: still one
+	testkit.Equal(t, o.take(t, phones))
+	time.Sleep(400 * time.Millisecond)
+	testkit.Equal(t, o.take(t, phones), "ana: Vesta / Notifications are on for this device.")
+}
+
 func TestChangesByOthers(t *testing.T) {
 	f, o, phones := pushSetup(t)
 	f.Push.SetGather(50 * time.Millisecond)

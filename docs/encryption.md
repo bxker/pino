@@ -57,6 +57,14 @@ bytes, or beyond that to the next Padmé size
 A change to this format needs a new version. `web/test/keys.test.js` holds an item sealed with
 today's, which must always open.
 
+## Checking a device
+
+Encrypted notifications will be opened on the device, by the service worker, with the account key
+this browser keeps. The test notification (Family & settings, Notifications) checks that now: it
+adds whether the service worker could open every household key, and whether Vesta was open when it
+arrived. **Test with Vesta closed** waits about 20 seconds, so the app can be closed first, which
+is how real notifications arrive.
+
 ## Still to build
 
 1. New households store encrypted items and photos, and devices prepare reminders ahead of time.

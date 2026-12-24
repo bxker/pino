@@ -62,10 +62,12 @@
   }
   // Signing out: stop on this device without a word.
   async function drop() { const r = reg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration()), sub = r && r.pushManager && await r.pushManager.getSubscription(); if (sub) { await post('/api/push/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); } }
-  async function test() {
+  // "later": the server waits about 20 seconds, so Vesta can be closed first, as it is when
+  // real notifications arrive.
+  async function test(when) {
     const sub = reg && await reg.pushManager.getSubscription(); if (!sub) return refresh();
-    const r = await post('/api/push/test', { endpoint: sub.endpoint });
-    say(r.ok ? 'Sent. It should arrive in a few seconds.' : 'The test didn’t go through (' + (r.status || 'no connection') + ').');
+    const later = when === 'later', r = await post('/api/push/test', { endpoint: sub.endpoint, later });
+    say(!r.ok ? 'The test didn’t go through (' + (r.status || 'no connection') + ').' : later ? 'Close Vesta now. The test arrives in about 20 seconds.' : 'Sent. It should arrive in a few seconds.');
   }
   async function pref(k) {
     S.prefs = { ...S.prefs, [k]: !S.prefs[k] }; redraw();
@@ -86,7 +88,7 @@
       case 'on': {
         const tog = (k, label) => `<button type="button" class="btn" data-act="push-pref" data-id="${k}" aria-pressed="${!!S.prefs[k]}">${S.prefs[k] ? '✓ ' : ''}${label}</button>`;
         let name = ''; try { name = ME ? pName(ME) : ''; } catch (e) {}
-        return `${h}<p class="note" style="margin-top:0">On for this device${name ? ', for ' + esc(name) : ''}. Reminders are events at their reminder time, tasks with a time, and an 8am summary of what’s due today.</p><div class="btns">${tog('reminders', 'Reminders')}${tog('changes', 'Changes by others')}</div><div class="btns"><button type="button" class="btn" data-act="push-test">Send a test</button><button type="button" class="btn" data-act="push-off">Turn off on this device</button></div>`;
+        return `${h}<p class="note" style="margin-top:0">On for this device${name ? ', for ' + esc(name) : ''}. Reminders are events at their reminder time, tasks with a time, and an 8am summary of what’s due today.</p><div class="btns">${tog('reminders', 'Reminders')}${tog('changes', 'Changes by others')}</div><div class="btns"><button type="button" class="btn" data-act="push-test">Send a test</button><button type="button" class="btn" data-act="push-test" data-id="later">Test with Vesta closed</button><button type="button" class="btn" data-act="push-off">Turn off on this device</button></div>`;
       }
     }
     return '';

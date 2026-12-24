@@ -311,6 +311,7 @@ func (s *Server) pushRoute(w http.ResponseWriter, r *http.Request, me account.Se
 	}
 	var in struct {
 		Endpoint     string             `json:"endpoint"`
+		Later        bool               `json:"later"` // test: wait a little first
 		Subscription *push.Subscription `json:"subscription"`
 		Prefs        *struct {
 			Reminders *bool `json:"reminders"`
@@ -354,6 +355,11 @@ func (s *Server) pushRoute(w http.ResponseWriter, r *http.Request, me account.Se
 	case "test":
 		if !mine {
 			refuse(w, 404, "not_found", "notifications are off on this device")
+			return
+		}
+		if in.Later {
+			s.push.TestLater(d)
+			sendJSON(w, 202, map[string]bool{"ok": true})
 			return
 		}
 		res := s.push.Test(r.Context(), d)

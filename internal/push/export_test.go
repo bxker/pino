@@ -19,6 +19,7 @@ var (
 func (p *Service) Key() *ecdsa.PublicKey                  { return &p.key.PublicKey }
 func (p *Service) SetTransport(t http.RoundTripper)       { p.client.Transport = t }
 func (p *Service) SetGather(d time.Duration)              { p.gather = d }
+func (p *Service) SetLater(d time.Duration)               { p.later = d }
 func (p *Service) Tick(ctx context.Context, at time.Time) { p.tick(ctx, at) }
 func (p *Service) State() (lastRun int64, sent int)       { return p.st.LastRun, len(p.st.Sent) }
 

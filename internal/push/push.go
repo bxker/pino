@@ -100,11 +100,13 @@ type Service struct {
 	client    *http.Client
 	file      *statefile.File
 	gather    time.Duration // how long changes by others are collected
+	later     time.Duration // how long a test waits when asked to, so the app can be closed first
 
 	mu      sync.Mutex
 	st      pushState
 	tokens  map[string]token
 	pending map[author][]logEntry
+	waiting map[string]bool // endpoints with a test waiting to go
 }
 
 type pushState struct {
@@ -119,7 +121,7 @@ type token struct {
 }
 
 func Open(dir, subject string, hs *household.Homes) (*Service, error) {
-	p := &Service{subject: subject, homes: hs, gather: time.Minute, tokens: map[string]token{}, pending: map[author][]logEntry{},
+	p := &Service{subject: subject, homes: hs, gather: time.Minute, later: 20 * time.Second, tokens: map[string]token{}, pending: map[author][]logEntry{}, waiting: map[string]bool{},
 		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	p.file = statefile.New(filepath.Join(dir, "push.json"), 0o600, func() ([]byte, error) {
 		p.mu.Lock()
@@ -396,6 +398,27 @@ func (p *Service) Unsubscribe(endpoint string) {
 
 func (p *Service) Test(ctx context.Context, d Device) Result {
 	return p.send(ctx, d, message{"Vesta", "Notifications are on for this device.", "test", "/"}, "high")
+}
+
+// TestLater sends the test after a short wait, so it can be tried with the app closed: that
+// is how real notifications arrive. One at a time per device.
+func (p *Service) TestLater(d Device) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.waiting[d.Endpoint] {
+		return
+	}
+	p.waiting[d.Endpoint] = true
+	time.AfterFunc(p.later, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if res := p.Test(ctx, d); res.Status < 200 || res.Status >= 300 {
+			log.Printf("push: a delayed test failed: %d %s", res.Status, res.Error)
+		}
+		p.mu.Lock()
+		delete(p.waiting, d.Endpoint)
+		p.mu.Unlock()
+	})
 }
 
 /* ---------- reminders ---------- */
