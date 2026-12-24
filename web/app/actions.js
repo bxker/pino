@@ -74,7 +74,7 @@ function act(a, el) {
   case 'claim': ACCOUNT.claim(id).then(() => { resolveMe(); logAct('claimed', { id: 'home', type: 'home', title: pName(id) }); toast('Hi ' + pName(id) + '! Your changes are now credited to you.'); render(); }, e => toast(e.message)); break;
   case 'push-on': VESTA_PUSH.on(); break;
   case 'push-off': VESTA_PUSH.off(); break;
-  case 'push-test': VESTA_PUSH.test(); break;
+  case 'push-test': VESTA_PUSH.test(id); break;
   case 'push-pref': VESTA_PUSH.pref(id); break;
   case 'push-refresh': VESTA_PUSH.refresh(); break;
   /* capture */
