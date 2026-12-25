@@ -32,7 +32,7 @@ ${ts.length ? `<div style="margin-top:10px">${cards(ts.map(r => ({ k: 'task', r 
 <ul class="rows">${(p.expenses || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(e => `<li><div class="rb"><b>${esc(e.label)}</b><small>${esc(e.date ? shortDate(e.date) : '')}${e.by ? ' · ' + esc(pName(e.by)) : ''}</small></div><span class="amt">${money(e.amt)}</span><button type="button" class="xbtn" data-act="exp-del" data-id="${p.id}" data-q="${e.id}" aria-label="Remove ${esc(e.label)}">${icon('x')}</button></li>`).join('')}</ul>
 <form data-form="expense" data-id="${p.id}" autocomplete="off" class="rowform"><label class="vh" for="elabel">What</label><input type="text" id="elabel" name="label" placeholder="Tile, paint, deposit…" required><label class="vh" for="eamt">Amount</label><input type="text" id="eamt" name="amt" placeholder="$" inputmode="decimal" required><button type="submit" class="btn">Add</button></form>
 <h2><span>Photos</span><small>${(p.photos || []).length}</small></h2>
-<div class="photos">${(p.photos || []).map(id => `<div><img src="/_blob/${encodeURIComponent(id)}" alt="Project photo" loading="lazy" onerror="this.style.visibility='hidden'"><button type="button" data-act="photo-del" data-id="${p.id}" data-q="${esc(id)}" aria-label="Remove photo">${icon('x')}</button></div>`).join('')}<label class="addphoto filebtn" style="aspect-ratio:1;border-radius:16px">${icon('photo', 26)}<span style="font-size:14px">Add photos</span><input type="file" accept="image/*" multiple data-upload="${p.id}"></label></div>
+<div class="photos">${(p.photos || []).map(id => `<div><img ${photoSrc(id)} alt="Project photo" loading="lazy" onerror="this.style.visibility='hidden'"><button type="button" data-act="photo-del" data-id="${p.id}" data-q="${esc(id)}" aria-label="Remove photo">${icon('x')}</button></div>`).join('')}<label class="addphoto filebtn" style="aspect-ratio:1;border-radius:16px">${icon('photo', 26)}<span style="font-size:14px">Add photos</span><input type="file" accept="image/*" multiple data-upload="${p.id}"></label></div>
 <h2><span>Notes</span><span class="saved" id="saved-${p.id}"></span></h2>
 ${rte('proj-' + p.id, p.notes, { label: 'Project notes', ph: 'Measurements, decisions, links to products…' })}
 ${linksBlock(p)}
@@ -275,6 +275,8 @@ ${days.length ? days.slice(0, 30).map(d => section(dayLabel(d), log.filter(e => 
 }
 
 /* ================= Family & settings ================= */
+// A photo's source. In an encrypted household the data layer opens it (claude-shim.js).
+const photoSrc = id => typeof VESTA !== 'undefined' && VESTA.household && VESTA.household.encrypted ? `data-sealed="${esc(id)}"` : `src="/_blob/${encodeURIComponent(id)}"`;
 function viewFamily() {
  return `<h1 id="screen-title" tabindex="-1">Family & settings</h1><p class="lede">Names, colours and shapes show who each thing is for, everywhere in the app.</p>
 <form data-form="family" autocomplete="off"><label class="field"><span>Home name</span><input type="text" name="home" value="${esc(HOME.name || '')}" maxlength="40"></label>
