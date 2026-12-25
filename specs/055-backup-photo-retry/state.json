@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "ticket": {
+    "source": "github",
+    "ref": "gh:55",
+    "id": "55",
+    "title": "Retry incomplete nightly backups until required photos are verified",
+    "url": "https://github.com/bxker/vesta/issues/55",
+    "pr": null
+  },
+  "slug": "055-backup-photo-retry",
+  "branch": "055-backup-photo-retry",
+  "base": "main",
+  "worktree": "/workspace/scratch/deep/.brainrc-worktrees/vesta/055-backup-photo-retry",
+  "size": "small",
+  "mode": "inline",
+  "delivery": "normal",
+  "stage": "spec",
+  "gates": {
+    "spec": "pending",
+    "plan": "skipped",
+    "deliver": "pending"
+  },
+  "domains": [
+    "brainrc-go-service"
+  ],
+  "targets": {},
+  "risk": {
+    "level": "medium",
+    "reasons": [
+      {
+        "level": "medium",
+        "class": "code",
+        "why": "code outside the other classes",
+        "paths": [
+          "internal/backup/backup.go"
+        ]
+      },
+      {
+        "level": "medium",
+        "class": "test-code",
+        "why": "adds or changes test code, which a person reads (low is test data)",
+        "paths": [
+          "internal/backup/backup_test.go"
+        ]
+      },
+      {
+        "level": "low",
+        "class": "tests",
+        "why": "tests and evals",
+        "paths": [
+          "internal/backup/backup_test.go"
+        ]
+      }
+    ],
+    "files": 2,
+    "source": "paths"
+  },
+  "commands": {
+    "test": "make test",
+    "lint": "make lint",
+    "build": "go build ./...",
+    "validate": [
+      "go vet ./...",
+      "go mod tidy -diff",
+      "gofmt -l ."
+    ],
+    "plan": null,
+    "baseline_failures": []
+  },
+  "tasks": [],
+  "blocked": null,
+  "budget": {
+    "minutes": 240,
+    "source": "default"
+  },
+  "metrics": {
+    "started_at": "2026-12-25T22:33:15Z",
+    "stage_started_at": {
+      "intake": "2026-12-25T22:33:15Z",
+      "spec": "2026-12-25T22:34:29Z"
+    },
+    "gates": {
+      "spec": {
+        "presented_at": "2026-12-25T22:34:54Z"
+      }
+    },
+    "gate_rework": {
+      "spec": 0,
+      "plan": 0,
+      "deliver": 0
+    },
+    "reviews": {
+      "total": 0,
+      "first_pass": 0
+    },
+    "retries": 0,
+    "interventions": 0
+  }
+}
