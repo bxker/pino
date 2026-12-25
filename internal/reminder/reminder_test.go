@@ -2,6 +2,7 @@ package reminder
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -115,4 +116,78 @@ func TestMoney(t *testing.T) {
 			t.Errorf("%v: %s", cents, got)
 		}
 	}
+}
+
+// The cases in testdata/due.json are checked here and by web/test/notices.test.js, so the
+// server and devices agree on what falls due when.
+type sharedCase struct {
+	From string       `json:"from"`
+	To   string       `json:"to"`
+	Want []sharedWant `json:"want"`
+}
+
+type sharedWant struct {
+	Key   string       `json:"key"`
+	At    string       `json:"at"` // RFC 3339, in the zone
+	Who   []string     `json:"who"`
+	Title string       `json:"title,omitempty"`
+	Body  string       `json:"body,omitempty"`
+	Tag   string       `json:"tag"`
+	URL   string       `json:"url"`
+	Lines []sharedLine `json:"lines,omitempty"`
+}
+
+type sharedLine struct {
+	Who  []string `json:"who"`
+	Text string   `json:"text"`
+}
+
+func TestSharedCases(t *testing.T) {
+	raw, err := os.ReadFile("testdata/due.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		About string       `json:"about"`
+		Zone  string       `json:"zone"`
+		Items []store.Item `json:"items"`
+		Cases []sharedCase `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	inZone(t, f.Zone)
+	for i, c := range f.Cases {
+		from, to := strings.Fields(c.From), strings.Fields(c.To)
+		got := []sharedWant{}
+		for _, n := range Due(f.Items, moment(t, from[0], from[1]), moment(t, to[0], to[1])) {
+			w := sharedWant{Key: n.Key, At: n.At.Format(time.RFC3339), Who: orEmpty(n.Who), Title: n.Title, Body: n.Body, Tag: n.Tag, URL: n.URL}
+			for _, l := range n.Lines {
+				w.Lines = append(w.Lines, sharedLine{orEmpty(l.Who), l.Text})
+			}
+			got = append(got, w)
+		}
+		if os.Getenv("UPDATE") != "" {
+			f.Cases[i].Want = got
+			continue
+		}
+		g, _ := json.Marshal(got)
+		w, _ := json.Marshal(c.Want)
+		if string(g) != string(w) {
+			t.Errorf("%s to %s:\ngot  %s\nwant %s", c.From, c.To, g, w)
+		}
+	}
+	if os.Getenv("UPDATE") != "" {
+		out, _ := json.MarshalIndent(f, "", "  ")
+		if err := os.WriteFile("testdata/due.json", append(out, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

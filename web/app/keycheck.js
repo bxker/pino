@@ -26,5 +26,16 @@ const KeyCheck = (() => {
     clearTimeout(timer);
     return why ? { ok: false, text: 'Not ready for encrypted notifications: ' + why + '.' } : { ok: true, text: 'Ready for encrypted notifications.' };
   }
-  return { run };
+  // A notice prepared on a device (notices.js), opened here. null if it can't be. Needs vault.js.
+  async function openNotice(ref, o = {}) {
+    const d = { me, kept: Keys.kept, ...o };
+    try {
+      const user = await d.me(), key = user && user.signedIn && await d.kept(user.account);
+      const h = key && (user.households || []).find(x => x.id === ref.h);
+      if (!h) return null;
+      const v = await Vault.open(await Keys.openHousehold(key, h.key), ref.h, ref.v);
+      return await v.openNotice(ref.id, ref.text);
+    } catch (e) { return null; }
+  }
+  return { run, openNotice };
 })();

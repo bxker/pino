@@ -81,10 +81,11 @@ func (t target) isFor(who []string) bool {
 }
 
 type message struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	Tag   string `json:"tag,omitempty"`
-	URL   string `json:"url"`
+	Title  string     `json:"title"`
+	Body   string     `json:"body"`
+	Tag    string     `json:"tag,omitempty"`
+	URL    string     `json:"url"`
+	Sealed *sealedRef `json:"sealed,omitempty"` // a prepared notice, for the test
 }
 
 type Result struct {
@@ -110,9 +111,11 @@ type Service struct {
 }
 
 type pushState struct {
-	Subs    []Device         `json:"subs"`
-	Sent    map[string]int64 `json:"sent"` // notice key -> when (ms)
-	LastRun int64            `json:"lastRun"`
+	Subs     []Device                `json:"subs"`
+	Sent     map[string]int64        `json:"sent"` // notice key -> when (ms)
+	LastRun  int64                   `json:"lastRun"`
+	Prepared map[string]*preparedSet `json:"prepared,omitempty"` // by household
+	Compared map[string]*comparison  `json:"compared,omitempty"` // by household
 }
 
 type token struct {
@@ -140,6 +143,12 @@ func Open(dir, subject string, hs *household.Homes) (*Service, error) {
 	}
 	if p.st.Sent == nil {
 		p.st.Sent = map[string]int64{}
+	}
+	if p.st.Prepared == nil {
+		p.st.Prepared = map[string]*preparedSet{}
+	}
+	if p.st.Compared == nil {
+		p.st.Compared = map[string]*comparison{}
 	}
 	if p.key, err = vapidKey(filepath.Join(dir, "vapid.json")); err != nil {
 		return nil, fmt.Errorf("vapid.json: %w", err)
@@ -397,7 +406,7 @@ func (p *Service) Unsubscribe(endpoint string) {
 }
 
 func (p *Service) Test(ctx context.Context, d Device) Result {
-	return p.send(ctx, d, message{"Vesta", "Notifications are on for this device.", "test", "/"}, "high")
+	return p.send(ctx, d, message{"Vesta", "Notifications are on for this device.", "test", "/", p.sample(d, time.Now())}, "high")
 }
 
 // TestLater sends the test after a short wait, so it can be tried with the app closed: that
@@ -462,7 +471,9 @@ func (p *Service) remind(ctx context.Context, h account.Household, targets []tar
 		log.Println("reminders:", err)
 		return
 	}
-	for _, n := range reminder.Due(hm.Items(), from, now) {
+	due := reminder.Due(hm.Items(), from, now)
+	p.compare(h, targets, due, from, now)
+	for _, n := range due {
 		key := scoped(h, n.Key)
 		p.mu.Lock()
 		_, sent := p.st.Sent[key]
@@ -474,7 +485,7 @@ func (p *Service) remind(ctx context.Context, h account.Household, targets []tar
 		for _, d := range targets {
 			if n.Lines == nil {
 				if d.isFor(n.Who) {
-					p.notify(ctx, h, d, message{n.Title, n.Body, n.Tag, n.URL}, "high")
+					p.notify(ctx, h, d, message{Title: n.Title, Body: n.Body, Tag: n.Tag, URL: n.URL}, "high")
 				}
 				continue
 			}
@@ -491,7 +502,7 @@ func (p *Service) remind(ctx context.Context, h account.Household, targets []tar
 			if len(mine) > 1 {
 				title = fmt.Sprintf("Today: %d things", len(mine))
 			}
-			p.notify(ctx, h, d, message{title, listed(mine, 6), n.Tag, n.URL}, "normal")
+			p.notify(ctx, h, d, message{Title: title, Body: listed(mine, 6), Tag: n.Tag, URL: n.URL}, "normal")
 		}
 	}
 }
@@ -618,7 +629,7 @@ func (p *Service) sendChanges(h account.Household, by author) {
 		}
 		lines = append(lines, l)
 	}
-	m := message{name, listed(lines, 5), "chg-" + by.person, "/#activity"}
+	m := message{Title: name, Body: listed(lines, 5), Tag: "chg-" + by.person, URL: "/#activity"}
 	for _, d := range p.targets(h.ID, func(pr Prefs) bool { return pr.Changes }) {
 		if d.to.Account != by.account {
 			p.notify(context.Background(), h, d, m, "normal")

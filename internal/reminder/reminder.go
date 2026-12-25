@@ -88,7 +88,7 @@ type Line struct {
 type Notice struct {
 	Key, Title, Body, Tag, URL string
 	Who                        []string
-	at                         time.Time
+	At                         time.Time
 	Lines                      []Line
 }
 
@@ -135,11 +135,11 @@ func Due(items []store.Item, from, to time.Time) []Notice {
 				if where := r.Str("where"); where != "" {
 					body += " · " + where
 				}
-				out = append(out, Notice{Key: "ev:" + id + ":" + day, at: t, Who: r.Who(), Tag: "ev-" + id, Title: r.Str("title"), Body: body, URL: "/#calendar"})
+				out = append(out, Notice{Key: "ev:" + id + ":" + day, At: t, Who: r.Who(), Tag: "ev-" + id, Title: r.Str("title"), Body: body, URL: "/#calendar"})
 			}
 		case r.Str("type") == "task" && !r.Set("done") && r.Set("due") && r.Set("time"):
 			if t, ok := at(r.Str("due"), r.Str("time")); ok && within(t) {
-				out = append(out, Notice{Key: "tk:" + id + ":" + r.Str("due") + "T" + r.Str("time"), at: t, Who: r.Who(), Tag: "tk-" + id, Title: "To do: " + r.Str("title"), Body: "Due now", URL: "/#tasks"})
+				out = append(out, Notice{Key: "tk:" + id + ":" + r.Str("due") + "T" + r.Str("time"), At: t, Who: r.Who(), Tag: "tk-" + id, Title: "To do: " + r.Str("title"), Body: "Due now", URL: "/#tasks"})
 			}
 		}
 	}
@@ -183,7 +183,7 @@ func Due(items []store.Item, from, to time.Time) []Notice {
 			lines = append(lines, Line{r.Who(), title})
 		}
 		if len(lines) > 0 {
-			out = append(out, Notice{Key: "am:" + day, at: t, Lines: lines, Tag: "today", URL: "/#today"})
+			out = append(out, Notice{Key: "am:" + day, At: t, Lines: lines, Tag: "today", URL: "/#today"})
 		}
 	}
 	return out

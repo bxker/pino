@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), nc = require('node:crypto');
 const app = f => fs.readFileSync(path.join(__dirname, '../app', f), 'utf8');
-const { Keys, KeyCheck } = vm.runInThisContext(app('keys.js') + '\n' + app('keycheck.js') + '\n({ Keys, KeyCheck })');
+const { Keys, Vault, KeyCheck } = vm.runInThisContext(['keys.js', 'vault.js', 'keycheck.js'].map(app).join('\n') + '\n({ Keys, Vault, KeyCheck })');
 const bytes = n => new Uint8Array(nc.randomBytes(n));
 
 async function device() {
@@ -32,4 +32,15 @@ test('says which step failed', async () => {
 test('an account with no household says so', async () => {
   const d = await device(); d.user.households = [];
   assert.equal((await KeyCheck.run(d)).text, 'Not ready for encrypted notifications: no household on this account.');
+});
+
+test('opens a prepared reminder that came with the test', async () => {
+  const d = await device(), h = d.user.households[1];
+  const v = await Vault.open(await Keys.openHousehold(await d.kept('acc1'), h.key), h.id, 1);
+  const msg = { title: 'Dentist', body: 'At 3pm', tag: 'ev-a', url: '/#calendar' };
+  const ref = { h: h.id, v: 1, id: 'b9KEMP43YEE-ionRjlGrhQ', text: await v.sealNotice('b9KEMP43YEE-ionRjlGrhQ', msg) };
+  assert.deepEqual(await KeyCheck.openNotice(ref, d), msg);
+  assert.equal(await KeyCheck.openNotice({ ...ref, id: 'AAAAAAAAAAAAAAAAAAAAAA' }, d), null);
+  assert.equal(await KeyCheck.openNotice({ ...ref, h: 'elsewhere' }, d), null);
+  assert.equal(await KeyCheck.openNotice(ref, { ...d, kept: async () => null }), null);
 });

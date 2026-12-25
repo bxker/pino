@@ -1,5 +1,5 @@
 // The encrypted form of a household's data: what the server will store instead of readable
-// documents. Not used by the app yet. docs/encryption.md describes the format.
+// documents. Only reminders use it so far. docs/encryption.md describes the format.
 'use strict';
 const Vault = (() => {
   const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });
@@ -25,7 +25,7 @@ const Vault = (() => {
   // One household key, at one version of it (it changes when someone leaves).
   async function open(raw, household, keyVersion) {
     const key = async what => Keys.aes(await Keys.derive(raw, 'household/' + what));
-    const items = await key('items'), photos = await key('photos');
+    const items = await key('items'), photos = await key('photos'), notices = await key('notices');
     const names = await crypto.subtle.importKey('raw', await Keys.derive(raw, 'household/names'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const bound = (kind, ...parts) => kind + '/' + JSON.stringify([household, keyVersion, ...parts]);
     // The same path always gets the same name, but the name says nothing about the path.
@@ -46,6 +46,10 @@ const Vault = (() => {
         const t = enc.encode(type), all = new Uint8Array(1 + t.length + bytes.length); all[0] = t.length; all.set(t, 1); all.set(bytes, 1 + t.length);
         return Keys.sealBytes(photos, pad(all), bound('photo', id));
       },
+      // A reminder prepared on a device (notices.js), tied to its name, so the server can't swap
+      // one for another. When and to whom are the server's to see, and to keep to.
+      sealNotice: async (id, msg) => Keys.seal(notices, pad(enc.encode(JSON.stringify(msg))), bound('notice', id)),
+      openNotice: async (id, text) => JSON.parse(dec.decode(unpad(await Keys.unseal(notices, text, bound('notice', id))))),
       openPhoto: async (id, sealed) => {
         const b = unpad(await Keys.unsealBytes(photos, sealed, bound('photo', id)));
         return { type: dec.decode(b.subarray(1, 1 + b[0])), bytes: b.subarray(1 + b[0]) };

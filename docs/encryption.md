@@ -3,7 +3,8 @@
 The aim: the server stores, syncs and sends reminders, but can't read any of it. Every household
 has its own key, made and used only on its members' devices.
 
-**Status:** the keys are in use. The encrypted form of the data (`web/app/vault.js`) is written and
+**Status:** the keys are in use. Devices prepare sealed reminders, which the server checks against
+its own but doesn't send yet. The encrypted form of the data (`web/app/vault.js`) is written and
 tested, but the app still stores readable data. [SECURITY.md](../SECURITY.md) says what to expect
 today.
 
@@ -47,7 +48,8 @@ Each use has its own key, derived from the household key with HKDF-SHA256 (32 ze
 | --- | --- |
 | `items` | `item/[household, key version, name, item version]` |
 | `photos` | `photo/[household, key version, photo id]` |
-| `names` | none: the first 16 bytes of HMAC-SHA256 of the item's path |
+| `notices` | `notice/[household, key version, notice name]` |
+| `names` | none: the first 16 bytes of HMAC-SHA256 of the item's path, or of `notice:` and a reminder's key |
 
 The list is compact JSON. Items hold `{"path": …, "data": …}`, so a device can tell that a name
 matches its path. Before sealing, content gets a 4-byte length and is filled with zeros: to 256
@@ -57,18 +59,32 @@ bytes, or beyond that to the next Padmé size
 A change to this format needs a new version. `web/test/keys.test.js` holds an item sealed with
 today's, which must always open.
 
+## Reminders
+
+Each device that opens Vesta works out what falls due in the next 60 days (`web/app/notices.js`,
+the same rules as `internal/reminder`, checked against the same cases in
+`internal/reminder/testdata/due.json`) and sends the server a sealed notice for each: when it goes
+out, to whom (people in the household's list, or a device that is no one's) and how urgent, and
+the title and text sealed. Every change replaces the whole set, and so does the first visit each
+day. Times are read in the server's time zone (`TZ`), which is the household's. The last notice, a
+week before they run out, asks everyone to open Vesta. Family & settings says how far they reach.
+
+For now the server still sends its own, and checks each moment against the devices': the same
+time, to the same people. Family & settings shows the count and the last few that differed. Once
+they have matched for a while, an encrypted household's reminders will be the devices' alone.
+
 ## Checking a device
 
 Encrypted notifications will be opened on the device, by the service worker, with the account key
 this browser keeps. The test notification (Family & settings, Notifications) checks that now: it
-adds whether the service worker could open every household key, and whether Vesta was open when it
-arrived. **Test with Vesta closed** waits about 20 seconds, so the app can be closed first, which
+adds whether the service worker could open every household key, whether Vesta was open when it
+arrived, and whether it could open the next reminder prepared for that device, which comes with it. **Test with Vesta closed** waits about 20 seconds, so the app can be closed first, which
 is how real notifications arrive.
 
 ## Still to build
 
-1. New households store encrypted items and photos, and devices prepare reminders ahead of time.
-   Each carries when to send it and to whom, and the version of the data it came from.
+1. New households store encrypted items and photos, and the server sends the reminders devices
+   prepared instead of its own.
 2. Existing households: full backup, encrypt, download and compare, switch, and a way back for a
    while.
 3. A new household key when someone leaves, the code members compare, and a page that shows who can
