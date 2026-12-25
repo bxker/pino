@@ -107,6 +107,11 @@ func (b *Backups) write(label string) error {
 	if n != len(names) {
 		return fmt.Errorf("reading it back: %d files of %d", n, len(names))
 	}
+	// The final name tells both nightly and BeforeUpdate to skip this backup.
+	// Copy photos after capturing the JSON, but before publishing that name.
+	if err := copyPhotos(b.data, filepath.Join(b.dir, "photos")); err != nil {
+		return fmt.Errorf("photos: %w", err)
+	}
 	return os.Rename(tmp, b.path(label))
 }
 
@@ -163,8 +168,13 @@ func copyPhotos(from, to string) error {
 	}
 	for _, name := range names {
 		src, dst := filepath.Join(from, name), filepath.Join(to, name)
-		if _, err := os.Stat(dst); err == nil {
+		if st, err := os.Stat(dst); err == nil {
+			if !st.Mode().IsRegular() {
+				return fmt.Errorf("%s is not a regular file", dst)
+			}
 			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
 		}
 		raw, err := os.ReadFile(src)
 		if err == nil {
@@ -201,9 +211,6 @@ func (b *Backups) make(label string, now time.Time) error {
 	}
 	if err := b.write(label); err != nil {
 		return err
-	}
-	if err := copyPhotos(b.data, filepath.Join(b.dir, "photos")); err != nil {
-		return fmt.Errorf("photos: %w", err)
 	}
 	return b.prune(now)
 }

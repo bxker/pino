@@ -181,3 +181,68 @@ func TestBackupBeforeUpdate(t *testing.T) {
 	f.OK(empty.BeforeUpdate("1.2.0", on("2027-01-04 12:00")))
 	sameList(t, "new install", empty.Labels(), nil)
 }
+
+// A photo failure must leave the label available for another attempt.
+func TestPhotoRetry(t *testing.T) {
+	for _, scenario := range []string{"nightly", "restart", "before update"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := testkit.Setup(t)
+			b := backupsFor(f)
+			const old = "2027-01-04"
+			f.OK(b.Nightly(on(old + " 03:00")))
+			last := b.Status().Last
+
+			photo := filepath.Join("assets", strings.Repeat("b", 32)+".jpg")
+			f.OK(os.MkdirAll(filepath.Join(f.Dir, "assets"), 0o755))
+			f.OK(os.WriteFile(filepath.Join(f.Dir, photo), []byte("photo"), 0o644))
+			dst := filepath.Join(b.Dir(), "photos", photo)
+			block := filepath.Dir(dst)
+			f.OK(os.MkdirAll(filepath.Dir(block), 0o755))
+			if scenario == "restart" {
+				block = dst // a directory is not a saved photo
+				f.OK(os.MkdirAll(block, 0o755))
+			} else {
+				f.OK(os.WriteFile(block, nil, 0o600)) // a file where the directory belongs
+			}
+
+			const day = "2027-03-01" // old is now past retention
+			update := scenario == "before update"
+			label := day
+			if update {
+				label += "-before-1.2.0"
+			}
+			run := func() error {
+				if update {
+					return b.BeforeUpdate("1.2.0", on(day+" 03:00"))
+				}
+				return b.Nightly(on(day + " 03:00"))
+			}
+			if err := run(); err == nil {
+				t.Fatal("expected photo copy to fail")
+			}
+			sameList(t, "after failure", b.Labels(), []string{old})
+			if s := b.Status(); s.Last != last || (!update && !s.Failed) {
+				t.Errorf("status after failure: %+v", s)
+			}
+			if _, err := os.Stat(b.Path(label) + ".tmp"); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("temporary archive left behind: %v", err)
+			}
+
+			f.OK(os.Remove(block))
+			if scenario != "nightly" {
+				b = backup.New(b.Dir(), f.Dir)
+			}
+			f.OK(run())
+			sameList(t, "after retry", b.Labels(), []string{label})
+			if raw, err := os.ReadFile(dst); err != nil || string(raw) != "photo" {
+				t.Errorf("photo after retry: %q, %v", raw, err)
+			}
+			if s := b.Status(); s.Failed || (s.Last == 0) != update {
+				t.Errorf("status after retry: %+v", s)
+			}
+			b = backup.New(b.Dir(), f.Dir)
+			b.Flush = func() error { return errors.New("completed backup attempted again") }
+			f.OK(run())
+		})
+	}
+}
