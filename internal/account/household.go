@@ -15,6 +15,32 @@ func (a *Accounts) membership(acct, hid string) (*member, bool) {
 	return nil, false
 }
 
+// IsOwner: the account is one of the household's owners.
+func (a *Accounts) IsOwner(acct, hid string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	m, ok := a.membership(acct, hid)
+	return ok && m.Owner
+}
+
+// SetEncrypted marks a household encrypted or readable, when it has moved (see server, move).
+func (a *Accounts) SetEncrypted(hid string, on bool) error {
+	err := func() error {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		h := a.st.Households[hid]
+		if h == nil {
+			return ErrDenied
+		}
+		h.Encrypted = on
+		return nil
+	}()
+	if err != nil {
+		return err
+	}
+	return a.save()
+}
+
 // Household returns a household the account is in.
 func (a *Accounts) Household(acct, hid string) (Household, bool) {
 	a.mu.Lock()

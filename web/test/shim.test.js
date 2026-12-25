@@ -21,7 +21,7 @@ function server(encrypted) {
     else if (body && typeof body.arrayBuffer === 'function') body = Buffer.from(await body.arrayBuffer()).toString('latin1');
     sent.push(method + ' ' + decodeURIComponent(u.pathname + u.search) + ' ' + (body || ''));
     const route = u.pathname.split('/').slice(4).join('/');
-    if (route === 'all') return reply(200, { docs: Object.fromEntries(docs) });
+    if (route === 'all') return reply(200, encrypted ? { docs: Object.fromEntries(docs), encrypted } : { docs: Object.fromEntries(docs) });
     if (route === 'doc') {
       if (encrypted) return reply(403, { code: 'encrypted' });
       const p = u.searchParams.get('path');
@@ -46,7 +46,7 @@ async function device(srv, household, accountKey) {
   const ctx = { console, crypto: globalThis.crypto, TextEncoder, TextDecoder, btoa, atob, setTimeout, clearTimeout, Blob, URL, Uint8Array, ArrayBuffer, Promise, JSON, Math, Date, Map, Set, Object, Array, Error, String, Number, Boolean, encodeURIComponent, decodeURIComponent };
   ctx.fetch = srv.fetch;
   ctx.EventSource = function () { srv.streams.add(this); };
-  ctx.location = { replace() { } };
+  ctx.location = { replace() { }, reload() { ctx.reloaded = true; } };
   ctx.document = { createElement: () => ({}), body: { appendChild() { } } };
   ctx.window = ctx;
   ctx.VESTA = { household, key: accountKey };
@@ -148,4 +148,11 @@ test('what someone did reaches the others sealed, worded as the server words it'
   const { Vault } = vm.runInThisContext(app('vault.js') + '\n({ Vault })');
   const v = await Vault.open(await Keys.openHousehold(accountKey, h.key), 'home1', 1);
   assert.deepEqual(await v.openNotice(id, text), { title: 'Ana', body: 'Added Milk\nPaid Water · $42.50\nFinished Mow', tag: 'chg-ana', url: '/#activity' });
+});
+
+test('a page from before the household moved reloads, rather than reading it the old way', async () => {
+  const srv = server(true), { h, accountKey } = await household(true);
+  const a = await device(srv, { ...h, encrypted: false }, accountKey);
+  await a.db.doc('items/a').get();
+  assert.equal(a.ctx.reloaded, true);
 });

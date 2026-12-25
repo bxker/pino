@@ -9,7 +9,7 @@ Only the latest release gets fixes.
 ## What to expect today
 
 - New households are **end-to-end encrypted** (see [docs/encryption.md](docs/encryption.md),
-  including what that won't protect against). Households made before are **not encrypted yet**: whoever
+  including what that won't protect against). Households made before are **not encrypted** until an owner moves them, and a move leaves readable copies on the server for now: whoever
   runs the server, or gets hold of its files or backups, can read them.
 - The code has had no outside review. Run it on a private network, not on the open internet.
 - The server trusts its own machine and anyone who can read its log while it has no accounts (the

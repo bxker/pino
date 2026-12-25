@@ -125,6 +125,25 @@ func (s *Store) PutIf(path string, data json.RawMessage, check func(old json.Raw
 	return old.Data, d.T, nil
 }
 
+// Replace puts other documents in place of all of them, at once. Every browser that is
+// listening is dropped, so it loads everything again.
+func (s *Store) Replace(docs map[string]json.RawMessage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := time.Now().UnixMilli()
+	s.docs, s.size = map[string]doc{}, 0
+	for k, v := range docs {
+		d := doc{Data: v, T: t}
+		s.docs[k] = d
+		s.size += d.size()
+	}
+	s.file.Changed()
+	for c := range s.clients {
+		delete(s.clients, c)
+		close(c)
+	}
+}
+
 func (s *Store) Remove(path string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

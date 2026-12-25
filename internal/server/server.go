@@ -36,7 +36,6 @@ const maxAsset = 15 << 20
 
 var (
 	imageExt   = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
-	withSealed = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/octet-stream": sealedExt}
 	staticType = map[string]string{".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json"}
 	blobID     = regexp.MustCompile(`^[a-f0-9]{32}$`)
 	appScripts = regexp.MustCompile(`<script src="[a-z0-9]+\.js"></script>\n`)
@@ -206,9 +205,19 @@ func (s *Server) household(w http.ResponseWriter, r *http.Request, me account.Se
 		fail(w, err)
 		return
 	}
+	if paused(hm.Move(), route) && r.Method != http.MethodGet {
+		refuse(w, 423, "moving", "This household is moving to encryption, or back: changes wait until that's done.")
+		return
+	}
 	switch {
+	case route == "move" || strings.HasPrefix(route, "move/"):
+		s.moving(w, r, me, h, hm, strings.TrimPrefix(strings.TrimPrefix(route, "move"), "/"))
 	case route == "all" && r.Method == http.MethodGet:
-		sendJSON(w, 200, map[string]any{"docs": hm.All()})
+		out := map[string]any{"docs": hm.All()}
+		if h.Encrypted {
+			out["encrypted"] = true // a page from before the household moved reloads
+		}
+		sendJSON(w, 200, out)
 	case route == "events" && r.Method == http.MethodGet:
 		s.events(w, r, hm, func() bool { return s.accounts.Alive(me, hid) })
 	case route == "doc" && h.Encrypted:
@@ -544,7 +553,11 @@ func (s *Server) blob(w http.ResponseWriter, me account.Session, id string) {
 			if err != nil {
 				continue
 			}
-			for ct, ext := range withSealed {
+			exts := imageExt
+			if h.Encrypted {
+				exts = map[string]string{"application/octet-stream": sealedExt}
+			}
+			for ct, ext := range exts {
 				b, err := os.ReadFile(filepath.Join(hm.Assets, id+ext))
 				if err != nil {
 					continue
