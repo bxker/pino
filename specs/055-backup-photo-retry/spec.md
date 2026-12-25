@@ -1,6 +1,6 @@
 # Spec: Retry incomplete Vesta backups
 
-Ticket: gh:55 · Size: small · Status: draft
+Ticket: gh:55 · Size: small · Status: approved
 
 ## Problem
 Vesta can publish a nightly archive before its photos finish copying. If the copy fails, a retry can report success with missing photos. A pre-update archive can also suppress the next attempt.

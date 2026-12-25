@@ -15,9 +15,9 @@
   "size": "small",
   "mode": "inline",
   "delivery": "normal",
-  "stage": "spec",
+  "stage": "document",
   "gates": {
-    "spec": "pending",
+    "spec": "approved",
     "plan": "skipped",
     "deliver": "pending"
   },
@@ -33,7 +33,11 @@
         "class": "code",
         "why": "code outside the other classes",
         "paths": [
-          "internal/backup/backup.go"
+          "internal/backup/backup.go",
+          "specs/055-backup-photo-retry/log.md",
+          "specs/055-backup-photo-retry/spec.md",
+          "specs/055-backup-photo-retry/state.json",
+          "specs/055-backup-photo-retry/ticket.md"
         ]
       },
       {
@@ -53,8 +57,8 @@
         ]
       }
     ],
-    "files": 2,
-    "source": "paths"
+    "files": 6,
+    "source": "diff"
   },
   "commands": {
     "test": "make test",
@@ -68,7 +72,27 @@
     "plan": null,
     "baseline_failures": []
   },
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Publish only after copying photos",
+      "agent": "brainrc-implementer",
+      "files": [
+        "internal/backup/backup.go",
+        "internal/backup/backup_test.go"
+      ],
+      "criteria": [
+        "AC1",
+        "AC2",
+        "AC3"
+      ],
+      "review": "batch",
+      "status": "done",
+      "attempts": 0,
+      "red": "assertion",
+      "commit": "a4c9cfecf65d323a1455f2386a1b2120d0055e5e"
+    }
+  ],
   "blocked": null,
   "budget": {
     "minutes": 240,
@@ -78,11 +102,15 @@
     "started_at": "2026-12-25T22:33:15Z",
     "stage_started_at": {
       "intake": "2026-12-25T22:33:15Z",
-      "spec": "2026-12-25T22:34:29Z"
+      "spec": "2026-12-25T22:34:29Z",
+      "implement": "2026-12-25T22:36:28Z",
+      "verify": "2026-12-25T22:37:35Z",
+      "document": "2026-12-25T22:39:26Z"
     },
     "gates": {
       "spec": {
-        "presented_at": "2026-12-25T22:34:54Z"
+        "presented_at": "2026-12-25T22:34:54Z",
+        "approved_at": "2026-12-25T22:36:28Z"
       }
     },
     "gate_rework": {
@@ -91,10 +119,13 @@
       "deliver": 0
     },
     "reviews": {
-      "total": 0,
-      "first_pass": 0
+      "total": 1,
+      "first_pass": 1
     },
     "retries": 0,
     "interventions": 0
-  }
+  },
+  "living": [
+    "backups"
+  ]
 }

@@ -48,9 +48,10 @@ from there, in Family & settings.
 
 With `VESTA_BACKUP_DIR` set, Vesta writes `vesta-<date>.tar.gz` there every night at 3:00, and one
 more the first time a new version starts (`vesta-<date>-before-<version>.tar.gz`). They hold
-everything but the photos, which are copied once to `photos/`. Archives are deleted after 30 days,
-but only after a newer one was written and read back. Family & settings shows when the last one was
-made.
+everything but the photos, which are copied once to `photos/`. Vesta gives the archive its final
+name only after reading it back and copying the photos. If a nightly photo copy fails, Vesta
+keeps the previous backups and retries in 10 minutes. After a successful backup, Vesta deletes
+archives older than 30 days. Family & settings shows the last successful nightly backup.
 
 Use another volume than the one with the data, and copy it to another machine as well: a backup on
 the same disk goes when the disk does. Backups hold the notification keys and all the data, so keep
