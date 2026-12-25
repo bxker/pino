@@ -15,7 +15,7 @@
   "size": "small",
   "mode": "inline",
   "delivery": "normal",
-  "stage": "document",
+  "stage": "deliver",
   "gates": {
     "spec": "approved",
     "plan": "skipped",
@@ -35,9 +35,15 @@
         "paths": [
           "internal/backup/backup.go",
           "specs/055-backup-photo-retry/log.md",
+          "specs/055-backup-photo-retry/measure-ticket.md",
+          "specs/055-backup-photo-retry/plan.md",
+          "specs/055-backup-photo-retry/pr-body.md",
           "specs/055-backup-photo-retry/spec.md",
           "specs/055-backup-photo-retry/state.json",
-          "specs/055-backup-photo-retry/ticket.md"
+          "specs/055-backup-photo-retry/ticket-comment.md",
+          "specs/055-backup-photo-retry/ticket.md",
+          "specs/055-backup-photo-retry/verify.md",
+          "specs/living/backups.md"
         ]
       },
       {
@@ -49,6 +55,28 @@
         ]
       },
       {
+        "level": "medium",
+        "class": "doc-code",
+        "why": "changes docs beyond plain prose: code, commands, config, links or HTML that people copy",
+        "paths": [
+          "README.md"
+        ]
+      },
+      {
+        "level": "medium",
+        "class": "large",
+        "why": "425 changed lines in 13 files (low stops at 400 lines and 25 files)",
+        "paths": []
+      },
+      {
+        "level": "low",
+        "class": "docs",
+        "why": "documentation",
+        "paths": [
+          "README.md"
+        ]
+      },
+      {
         "level": "low",
         "class": "tests",
         "why": "tests and evals",
@@ -57,7 +85,7 @@
         ]
       }
     ],
-    "files": 6,
+    "files": 13,
     "source": "diff"
   },
   "commands": {
@@ -105,12 +133,16 @@
       "spec": "2026-12-25T22:34:29Z",
       "implement": "2026-12-25T22:36:28Z",
       "verify": "2026-12-25T22:37:35Z",
-      "document": "2026-12-25T22:39:26Z"
+      "document": "2026-12-25T22:39:26Z",
+      "deliver": "2026-12-25T22:39:42Z"
     },
     "gates": {
       "spec": {
         "presented_at": "2026-12-25T22:34:54Z",
         "approved_at": "2026-12-25T22:36:28Z"
+      },
+      "deliver": {
+        "presented_at": "2026-12-25T22:39:48Z"
       }
     },
     "gate_rework": {
