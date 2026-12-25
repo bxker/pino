@@ -1,7 +1,7 @@
 // Service worker: shows push notifications and opens the app when one is tapped.
 // No offline caching: the app needs the server for its data anyway.
 // For the test notification's key check. Kept apart, so a problem there can't stop notifications.
-try { importScripts('keys.js', 'keycheck.js'); } catch (e) { }
+try { importScripts('keys.js', 'vault.js', 'keycheck.js'); } catch (e) { }
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
@@ -10,15 +10,21 @@ self.addEventListener('push', e => {
   const show = body => self.registration.showNotification(d.title || 'Vesta', {
     body, tag: d.tag || undefined, icon: 'icon-192.png', badge: 'badge-96.png', data: { url: d.url || '/' },
   });
-  e.waitUntil(d.tag === 'test' ? testBody(d.body || '').then(show, () => show(d.body || '')) : show(d.body || ''));
+  e.waitUntil(d.tag === 'test' ? testBody(d).then(show, () => show(d.body || '')) : show(d.body || ''));
 });
 // The test also says whether this device could open encrypted notifications, and whether
 // Vesta was open when it arrived, since closed is how real ones arrive.
-async function testBody(body) {
+// It may also bring the next reminder prepared for this device, sealed: say whether it opens.
+async function testBody(d) {
   const check = typeof KeyCheck === 'undefined' ? { text: 'Key check didn’t load.' } : await KeyCheck.run();
   const ws = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }).catch(() => []);
   const app = !ws.length ? 'Vesta was closed.' : ws.some(w => w.visibilityState === 'visible') ? 'Vesta was open.' : 'Vesta was in the background.';
-  return body + '\n' + check.text + ' ' + app;
+  let next = '';
+  if (d.sealed && typeof KeyCheck !== 'undefined') {
+    const m = await KeyCheck.openNotice(d.sealed);
+    next = m ? '\nNext prepared reminder: ' + m.title : '\nA prepared reminder came with this, but couldn’t be opened.';
+  }
+  return (d.body || '') + '\n' + check.text + ' ' + app + next;
 }
 self.addEventListener('notificationclick', e => {
   e.notification.close();

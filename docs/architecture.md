@@ -12,14 +12,15 @@ internal/
   b64               base64url, the way keys and tokens are written
   household         opens each household's data
   oidc              signing in through an OpenID Connect provider
-  push              notifications: keys, encryption (RFC 8291), sending
-  reminder          what is due when
+  push              notifications: keys, encryption (RFC 8291), sending, and reminders
+                    prepared on devices, checked against the server's own
+  reminder          what is due when (web/app/notices.js is the same, for devices)
   server            every route, and who may call it
   statefile         a value in memory that saves itself to a file, whole
   store             one household's documents, and live updates
   testkit           a whole server on a temporary folder, for tests
 web/app             the app in the browser, built into the program
-web/test            tests for the encryption in the browser
+web/test            tests for the encryption and the prepared reminders in the browser
 web/icon.svg        the icon, which the PNG files in web/app are drawn from
 ```
 

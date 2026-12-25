@@ -1,0 +1,1523 @@
+{
+  "about": "What falls due when, for the server (reminder.Due) and for devices (web/app/notices.js), which must agree. Regenerate want with UPDATE=1 go test ./internal/reminder/, then read the diff.",
+  "zone": "America/New_York",
+  "items": [
+    {
+      "alert": "30",
+      "date": "2027-01-04",
+      "id": "a",
+      "start": "15:00",
+      "title": "Dentist",
+      "type": "event",
+      "where": "Main St",
+      "who": [
+        "ana"
+      ]
+    },
+    {
+      "alert": "",
+      "date": "2026-12-28",
+      "id": "b",
+      "repeat": "weekly",
+      "start": "07:00",
+      "title": "Gym",
+      "type": "event",
+      "until": "2027-03-29"
+    },
+    {
+      "alert": "none",
+      "date": "2027-01-04",
+      "id": "c",
+      "start": "09:00",
+      "title": "Quiet",
+      "type": "event"
+    },
+    {
+      "alert": 1440,
+      "date": "2027-01-05",
+      "id": "d",
+      "start": "12:05",
+      "title": "Flight",
+      "type": "event",
+      "who": [
+        "ana",
+        "ben"
+      ]
+    },
+    {
+      "alert": "x",
+      "date": "2027-01-04",
+      "id": "e",
+      "start": "soon",
+      "title": "Odd",
+      "type": "event"
+    },
+    {
+      "due": "2027-01-04",
+      "id": "f",
+      "time": "19:00",
+      "title": "Bins",
+      "type": "task",
+      "who": []
+    },
+    {
+      "done": true,
+      "due": "2027-01-04",
+      "id": "g",
+      "time": "19:00",
+      "title": "Done",
+      "type": "task"
+    },
+    {
+      "alert": 0,
+      "date": "2027-01-04",
+      "id": "h",
+      "start": "16:00",
+      "title": "Call",
+      "type": "event"
+    },
+    {
+      "alert": " 7.5 ",
+      "date": "2027-03-14",
+      "id": "i",
+      "start": "08:00",
+      "title": "Tea",
+      "type": "event"
+    },
+    {
+      "date": "2027-01-04",
+      "id": "j",
+      "repeat": "biweekly",
+      "title": "Bin day",
+      "type": "event"
+    },
+    {
+      "date": "2024-02-29",
+      "id": "k",
+      "repeat": "yearly",
+      "title": "Leap day",
+      "type": "event"
+    },
+    {
+      "alert": "60",
+      "date": "2027-01-31",
+      "id": "l",
+      "repeat": "monthly",
+      "start": "09:30",
+      "title": "Rent check",
+      "type": "event"
+    },
+    {
+      "alert": "30",
+      "date": "2027-01-05",
+      "id": "m",
+      "start": "00:05",
+      "title": "Late show",
+      "type": "event"
+    },
+    {
+      "alert": "none",
+      "date": "2027-01-04",
+      "id": "n",
+      "title": "No alert",
+      "type": "event"
+    },
+    {
+      "date": "2027-1-4",
+      "id": "o",
+      "repeat": "weekly",
+      "title": "Bad date",
+      "type": "event"
+    },
+    {
+      "due": "2027-01-04",
+      "id": "1",
+      "title": "Call plumber",
+      "type": "task",
+      "who": [
+        "ben"
+      ]
+    },
+    {
+      "alert": 0,
+      "date": "2027-03-14",
+      "id": "p",
+      "start": "02:30",
+      "title": "Clock jumps",
+      "type": "event"
+    },
+    {
+      "alert": "0",
+      "date": "2027-11-07",
+      "id": "q",
+      "start": "01:30",
+      "title": "Clock repeats",
+      "type": "event"
+    },
+    {
+      "alert": 5,
+      "date": "2027-01-04",
+      "id": "r",
+      "start": "7:05",
+      "title": "Early hour",
+      "type": "event"
+    },
+    {
+      "alert": -15,
+      "date": "2027-01-04",
+      "id": "s",
+      "start": "10:00",
+      "title": "Negative",
+      "type": "event"
+    },
+    {
+      "alert": false,
+      "date": "2027-01-04",
+      "id": "t",
+      "start": "10:00",
+      "title": "False alert",
+      "type": "event"
+    },
+    {
+      "amount": -250.5,
+      "due": "2027-01-04",
+      "id": "u",
+      "title": "Refund",
+      "type": "bill"
+    },
+    {
+      "due": "2027-01-01",
+      "id": "2",
+      "title": "Old one",
+      "type": "task"
+    },
+    {
+      "done": true,
+      "due": "2027-01-04",
+      "id": "3",
+      "title": "Done already",
+      "type": "task"
+    },
+    {
+      "amount": 4250,
+      "due": "2027-01-04",
+      "id": "4",
+      "paidFor": false,
+      "title": "Water",
+      "type": "bill",
+      "who": [
+        "ana"
+      ]
+    },
+    {
+      "amount": 1,
+      "autopay": true,
+      "due": "2027-01-04",
+      "id": "5",
+      "title": "Loan",
+      "type": "bill"
+    },
+    {
+      "id": "6",
+      "next": "2027-01-03",
+      "title": "Change filter",
+      "type": "routine"
+    },
+    {
+      "amount": "123456.7",
+      "due": "2027-01-04",
+      "id": "7",
+      "title": "Phone",
+      "type": "bill"
+    },
+    {
+      "due": "2027-01-05",
+      "id": "8",
+      "title": "Later",
+      "type": "task"
+    },
+    {
+      "due": "2027-01-04",
+      "id": "9",
+      "title": "Not a reminder",
+      "type": "note"
+    }
+  ],
+  "cases": [
+    {
+      "from": "2027-01-04 00:00",
+      "to": "2027-01-05 00:30",
+      "want": [
+        {
+          "key": "ev:a:2027-01-04",
+          "at": "2027-01-04T14:30:00-05:00",
+          "who": [
+            "ana"
+          ],
+          "title": "Dentist",
+          "body": "At 3pm · Main St",
+          "tag": "ev-a",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:b:2027-01-04",
+          "at": "2027-01-04T06:50:00-05:00",
+          "who": [],
+          "title": "Gym",
+          "body": "At 7am",
+          "tag": "ev-b",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:d:2027-01-05",
+          "at": "2027-01-04T12:05:00-05:00",
+          "who": [
+            "ana",
+            "ben"
+          ],
+          "title": "Flight",
+          "body": "Tomorrow at 12:05pm",
+          "tag": "ev-d",
+          "url": "/#calendar"
+        },
+        {
+          "key": "tk:f:2027-01-04T19:00",
+          "at": "2027-01-04T19:00:00-05:00",
+          "who": [],
+          "title": "To do: Bins",
+          "body": "Due now",
+          "tag": "tk-f",
+          "url": "/#tasks"
+        },
+        {
+          "key": "ev:h:2027-01-04",
+          "at": "2027-01-04T16:00:00-05:00",
+          "who": [],
+          "title": "Call",
+          "body": "Now",
+          "tag": "ev-h",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:m:2027-01-05",
+          "at": "2027-01-04T23:35:00-05:00",
+          "who": [],
+          "title": "Late show",
+          "body": "At 12:05am",
+          "tag": "ev-m",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:r:2027-01-04",
+          "at": "2027-01-04T07:00:00-05:00",
+          "who": [],
+          "title": "Early hour",
+          "body": "At 7:05am",
+          "tag": "ev-r",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:s:2027-01-04",
+          "at": "2027-01-04T10:15:00-05:00",
+          "who": [],
+          "title": "Negative",
+          "body": "At 10am",
+          "tag": "ev-s",
+          "url": "/#calendar"
+        },
+        {
+          "key": "am:2027-01-04",
+          "at": "2027-01-04T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [],
+              "text": "Bin day"
+            },
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber"
+            },
+            {
+              "who": [],
+              "text": "Pay Refund $-2.51"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [
+                "ana"
+              ],
+              "text": "Pay Water $42.50"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Pay Phone $1,234.57"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "from": "2027-01-04 14:30",
+      "to": "2027-01-04 15:59",
+      "want": []
+    },
+    {
+      "from": "2027-03-13 12:00",
+      "to": "2027-03-15 12:00",
+      "want": [
+        {
+          "key": "ev:b:2027-03-15",
+          "at": "2027-03-15T06:50:00-04:00",
+          "who": [],
+          "title": "Gym",
+          "body": "At 7am",
+          "tag": "ev-b",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:i:2027-03-14",
+          "at": "2027-03-14T07:52:30-04:00",
+          "who": [],
+          "title": "Tea",
+          "body": "At 8am",
+          "tag": "ev-i",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:p:2027-03-14",
+          "at": "2027-03-14T01:30:00-05:00",
+          "who": [],
+          "title": "Clock jumps",
+          "body": "Now",
+          "tag": "ev-p",
+          "url": "/#calendar"
+        },
+        {
+          "key": "am:2027-03-14",
+          "at": "2027-03-14T08:00:00-04:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-03-15",
+          "at": "2027-03-15T08:00:00-04:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [],
+              "text": "Bin day"
+            },
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "from": "2027-01-25 00:00",
+      "to": "2027-03-01 00:00",
+      "want": [
+        {
+          "key": "ev:b:2027-01-25",
+          "at": "2027-01-25T06:50:00-05:00",
+          "who": [],
+          "title": "Gym",
+          "body": "At 7am",
+          "tag": "ev-b",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:b:2027-02-01",
+          "at": "2027-02-01T06:50:00-05:00",
+          "who": [],
+          "title": "Gym",
+          "body": "At 7am",
+          "tag": "ev-b",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:b:2027-02-08",
+          "at": "2027-02-08T06:50:00-05:00",
+          "who": [],
+          "title": "Gym",
+          "body": "At 7am",
+          "tag": "ev-b",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:b:2027-02-15",
+          "at": "2027-02-15T06:50:00-05:00",
+          "who": [],
+          "title": "Gym",
+          "body": "At 7am",
+          "tag": "ev-b",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:b:2027-02-22",
+          "at": "2027-02-22T06:50:00-05:00",
+          "who": [],
+          "title": "Gym",
+          "body": "At 7am",
+          "tag": "ev-b",
+          "url": "/#calendar"
+        },
+        {
+          "key": "ev:l:2027-01-31",
+          "at": "2027-01-31T08:30:00-05:00",
+          "who": [],
+          "title": "Rent check",
+          "body": "At 9:30am",
+          "tag": "ev-l",
+          "url": "/#calendar"
+        },
+        {
+          "key": "am:2027-01-25",
+          "at": "2027-01-25T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-01-26",
+          "at": "2027-01-26T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-01-27",
+          "at": "2027-01-27T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-01-28",
+          "at": "2027-01-28T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-01-29",
+          "at": "2027-01-29T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-01-30",
+          "at": "2027-01-30T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-01-31",
+          "at": "2027-01-31T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-01",
+          "at": "2027-02-01T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [],
+              "text": "Bin day"
+            },
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-02",
+          "at": "2027-02-02T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-03",
+          "at": "2027-02-03T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-04",
+          "at": "2027-02-04T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-05",
+          "at": "2027-02-05T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-06",
+          "at": "2027-02-06T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-07",
+          "at": "2027-02-07T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-08",
+          "at": "2027-02-08T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-09",
+          "at": "2027-02-09T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-10",
+          "at": "2027-02-10T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-11",
+          "at": "2027-02-11T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-12",
+          "at": "2027-02-12T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-13",
+          "at": "2027-02-13T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-14",
+          "at": "2027-02-14T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-15",
+          "at": "2027-02-15T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [],
+              "text": "Bin day"
+            },
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-16",
+          "at": "2027-02-16T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-17",
+          "at": "2027-02-17T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-18",
+          "at": "2027-02-18T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-19",
+          "at": "2027-02-19T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-20",
+          "at": "2027-02-20T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-21",
+          "at": "2027-02-21T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-22",
+          "at": "2027-02-22T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-23",
+          "at": "2027-02-23T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-24",
+          "at": "2027-02-24T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-25",
+          "at": "2027-02-25T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-26",
+          "at": "2027-02-26T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-27",
+          "at": "2027-02-27T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        },
+        {
+          "key": "am:2027-02-28",
+          "at": "2027-02-28T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "from": "2027-11-06 12:00",
+      "to": "2027-11-07 12:00",
+      "want": [
+        {
+          "key": "ev:q:2027-11-07",
+          "at": "2027-11-07T01:30:00-04:00",
+          "who": [],
+          "title": "Clock repeats",
+          "body": "Now",
+          "tag": "ev-q",
+          "url": "/#calendar"
+        },
+        {
+          "key": "am:2027-11-07",
+          "at": "2027-11-07T08:00:00-05:00",
+          "who": [],
+          "tag": "today",
+          "url": "/#today",
+          "lines": [
+            {
+              "who": [
+                "ben"
+              ],
+              "text": "Call plumber (late)"
+            },
+            {
+              "who": [],
+              "text": "Old one (late)"
+            },
+            {
+              "who": [],
+              "text": "Change filter"
+            },
+            {
+              "who": [],
+              "text": "Later (late)"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

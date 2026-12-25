@@ -21,7 +21,7 @@ docker run -p 8080:8080 -v vesta-data:/data -e TZ=Europe/London ghcr.io/bxker/ve
 | Variable | What it does |
 | --- | --- |
 | `VESTA_HOSTS` | Host names to answer to, comma-separated. IP addresses, `localhost` and `<name>.<tailnet>.ts.net` always work. |
-| `TZ` | Time zone for reminders and the 8am summary |
+| `TZ` | Time zone for reminders and the 8am summary, as a name such as `Europe/London`: devices read it to prepare reminders |
 | `VESTA_BACKUP_DIR` | Where to write nightly backups, such as `/backups` (off when not set) |
 | `VESTA_RESTORE` | A backup to put back at the next start (see Backups) |
 | `VESTA_PUSH_SUBJECT` | Contact URL sent to push services |
@@ -39,7 +39,7 @@ All data is in `/data`. Back that folder up, and never commit any of it:
 - `accounts.json`: accounts, households, invites, sessions and sealed keys
 - `db.json`, `assets/`: the first household's documents and photos
 - `households/<id>/`: the same for each other household
-- `vapid.json`, `push.json`: notification keys and devices
+- `vapid.json`, `push.json`: notification keys and devices, and reminders prepared on devices (sealed)
 
 Phone notifications need https. On iPhone, add the app to the Home Screen and turn them on
 from there, in Family & settings.

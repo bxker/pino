@@ -214,6 +214,18 @@ func (s *Server) household(w http.ResponseWriter, r *http.Request, me account.Se
 		s.document(w, r, me, h, hm)
 	case route == "assets" && r.Method == http.MethodPost:
 		s.upload(w, r, hm)
+	case route == "notices" && r.Method == http.MethodGet:
+		sendJSON(w, 200, s.push.PreparedStatus(h.ID))
+	case route == "notices" && r.Method == http.MethodPut:
+		raw, ok := jsonBody(w, r, push.NoticesLimit)
+		if !ok {
+			return
+		}
+		if err := s.push.Prepare(h.ID, me.Account, raw); err != nil {
+			refuse(w, 400, "invalid_argument", err.Error())
+			return
+		}
+		sendJSON(w, 200, map[string]bool{"ok": true})
 	default:
 		s.membership(w, r, me, hid, route)
 	}
