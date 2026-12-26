@@ -81,7 +81,8 @@ const LOGS = new Map();
 let DB = null, ASSETS = null, mode = 'connecting', loaded = false, homeLoaded = false, stale = false, loadTimer = null, readOnly = false;
 const LKEY = 'vesta.local';
 const queues = new Map();
-function enqueue(path, fn) { const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); queues.set(path, next.catch(() => {})); return next; }
+let writing = 0; // writes not finished yet: a reload would lose them
+function enqueue(path, fn) { writing++; const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); const done = () => { writing--; }; next.then(done, done); queues.set(path, next.catch(() => {})); return next; }
 function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ home: HOME, items: [...R.values()], logs: [...LOGS.values()] })); } catch (e) {} }
 function loadLocal() { try { const j = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (j) { if (j.home) { HOME = j.home; homeSaved = true; } (j.items || []).forEach(r => R.set(r.id, r)); (j.logs || []).forEach(l => LOGS.set(l.id, l)); } } catch (e) {} }
 function writeErr(e) {
@@ -525,6 +526,67 @@ function setTheme(t) {
 const THEME_ICON = { light: 'today', dark: 'M15 3a9 9 0 1 0 6 12a7 7 0 1 1-6-12z', auto: 'M12 3a9 9 0 1 1 0 18z M12 3a9 9 0 1 0 0 18' };
 const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 const themeBtn = () => `<button type="button" class="thbtn" data-act="theme-cycle" aria-label="Theme: ${THEME_LABEL[THEME]}. Switch theme">${icon(THEME_ICON[THEME])}${THEME_LABEL[THEME]}</button>`;
+/* ================= a page from an older release ================= */
+// A Home Screen app can keep its page for days, or start from an old copy of it, while this
+// code loads fresh: a new release then runs inside the last one's page and styles. The release
+// is stamped into index.html when the image is built (Dockerfile). Coming to the front, the app
+// asks the server for its page; if it has a newer release, the app reloads the next time it
+// goes to the background, once it has saved, and only if nothing would be lost.
+const pageBuild = () => { const m = document.querySelector?.('meta[name="vesta-build"]'); return m ? m.getAttribute('content') : null; };
+function serverBuild(html) { return (/<meta name="vesta-build" content="([^"]*)">/.exec(html) || [])[1] || ''; }
+// tried: releases this device already reloaded for, so two servers in turn can't bounce it.
+function reloadFor(page, server, tried) { return !!server && server !== page && !tried.includes(server); }
+function busy(s) { return !!(s.sheet || s.toast || s.typing || s.unsaved || s.writes > 0); }
+const TRIED = 'vesta.reloadedFor', stores = [() => sessionStorage, () => localStorage];
+const FIELDS = ['#app input:not([type])', ...['text', 'search', 'email', 'url', 'tel', 'number'].map(t => `#app input[type=${t}]`), '#app textarea'].join(',');
+// The reloaded page's address says which release it came for (?r=), for when storage can't.
+// Read it once, then take it out of the address.
+let triedHere = '';
+try {
+ const u = new URL(location.href); triedHere = u.searchParams.get('r') || '';
+ if (triedHere) { u.searchParams.delete('r'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+} catch (e) {}
+function triedBuilds() {
+ const out = new Set();
+ for (const st of stores) { try { (st().getItem(TRIED) || '').split(' ').forEach(v => v && out.add(v)); } catch (e) {} }
+ if (triedHere) out.add(triedHere);
+ return [...out];
+}
+function pageState() {
+ const q = sel => document.querySelector(sel), all = sel => [...document.querySelectorAll(sel)], ae = document.activeElement;
+ return {
+  sheet: !!q('#sheet.on,#picker.on'), toast: !!q('#toast.show'),
+  typing: !!(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)),
+  // an editor waiting to save, or text typed into a field and not saved yet, focused or not
+  unsaved: all('.ed').some(ed => ed._t) || all(FIELDS).some(i => i.value !== i.defaultValue),
+  writes: writing,
+ };
+}
+let newBuild = '', buildAt = 0;
+function checkBuild() {
+ if (typeof fetch !== 'function' || !document.querySelector || document.hidden || Date.now() - buildAt < 60e3) return;
+ buildAt = Date.now();
+ fetch('/', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(html => {
+  const now = serverBuild(html);
+  newBuild = reloadFor(pageBuild(), now, triedBuilds()) ? now : '';
+ }).catch(() => {});
+}
+function reloadNow() {
+ if (!newBuild || !document.hidden || busy(pageState())) return false;
+ const v = newBuild, list = [...triedBuilds().filter(x => x !== v), v].slice(-5).join(' ');
+ for (const st of stores) { try { st().setItem(TRIED, list); } catch (e) {} }
+ const u = new URL(location.href); u.searchParams.set('r', v);
+ location.replace(u.pathname + u.search + u.hash);
+ return true;
+}
+function leaving() {
+ if (!newBuild) return;
+ if (typeof edFlush === 'function') document.querySelectorAll('.ed').forEach(edFlush);
+ // A save just started waits a moment; if it's still going, the next time in the background.
+ if (writing) setTimeout(reloadNow, 1500); else reloadNow();
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? leaving() : checkBuild()));
+setTimeout(checkBuild, 2000);
 /* ================= toast ================= */
 let tT, undoFn = null;
 function toast(msg, undo) { $('toast-text').textContent = msg; undoFn = undo || null; $('toast-undo').style.display = undo ? '' : 'none'; $('toast').classList.add('show'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.remove('show'), 5000); }

@@ -41,11 +41,13 @@ function navShortcuts(k) {
  return `<button type="button" class="expand" data-act="shortcuts" data-id="${k}" aria-label="${isList ? 'Lists' : 'Notes'} shortcuts" aria-expanded="${!!U[k + 'Open']}" aria-controls="links-${k}">${icon('chevron', 16)}</button>
  <div class="shortcuts" id="links-${k}"${U[k + 'Open'] ? '' : ' hidden'}>${links}<button type="button" class="sl" data-act="new-${name}">${icon('plus')}New ${isList ? 'list' : 'note'}</button></div>`;
 }
+// The app icon's petals and star, without its dark square, so it sits lightly in light and dark.
+const MARK = '<svg class="mark" viewBox="190 150 644 712" width="31" height="34" aria-hidden="true"><path fill="currentColor" d="M498 852C318 776 196 588 206 318C382 392 494 578 498 852ZM526 852C706 776 828 588 818 318C642 392 530 578 526 852Z"/><path class="st" d="M512 160Q531.6 280.4 652 300Q531.6 319.6 512 440Q492.4 319.6 372 300Q492.4 280.4 512 160Z"/></svg>';
 function renderShell() {
  const v = U.view, C = counts();
  const sectionsTop = $('sections')?.scrollTop || 0;
  const sync = mode === 'shared' ? (stale ? '<span class="dot wait"></span>Can’t reach shared space' : readOnly ? '<span class="dot off"></span>View only' : '<span class="dot"></span>Shared' + (ME ? ' · ' + esc(pName(ME)) : '')) : mode === 'local' ? '<span class="dot wait"></span>This device only' : mode === 'gone' ? '<span class="dot off"></span>Disconnected' : 'Connecting…';
- const brand = `<button type="button" class="ws" data-act="nav" data-v="today"><img alt="" src="icon-180.png" width="34" height="34">Vesta</button>`;
+ const brand = `<button type="button" class="ws" data-act="nav" data-v="today">${MARK}Vesta</button>`;
  const add = v === 'family' || v === 'reset' || (v === 'pages' && U.detail) ? '' : `<button type="button" class="btn primary create" data-act="quick-add" aria-label="Add something">${icon('plus', 20)}Add</button>`;
  const nav = ([k, label, ic]) => {
   const shortcuts = k === 'lists' || k === 'pages';
