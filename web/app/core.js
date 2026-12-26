@@ -313,7 +313,8 @@ function taskNext(k) {
 // turns is the order people take a job in, and who is whoever does the turn now. turnOf is the
 // person whose turn it is while someone else does it. A swap is a trade: Ben does Ana's turn now,
 // and Ana does Ben's next one, so each keeps the same number of turns. trades holds the swaps still
-// to settle: { a, b } means a does b's next turn; open means it was made for the turn now, not done yet.
+// to settle: { a, b } means a does b's next turn; open means it was made for the turn now, not done
+// yet, and debt is the payback that turn was, which a skip moves on rather than forgives.
 // People taken off the household drop out of the order and their trades here, wherever it is read.
 const turnOrder = r => [...new Set(Array.isArray(r && r.turns) ? r.turns : [])].filter(id => typeof id === 'string' && person(id));
 const takesTurns = r => turnOrder(r).length > 1;
@@ -331,7 +332,10 @@ function turnHolder(r) {
  return w[0] || (raw.length === 1 && turnPast(r, raw[0])) || o[0];
 }
 const turnAfter = (r, id) => { const o = turnOrder(r); return o.length ? o[(o.indexOf(id) + 1) % o.length] : ''; };
-const turnTrades = r => { const o = turnOrder(r); return (Array.isArray(r && r.trades) ? r.trades : []).filter(t => t && o.includes(t.a) && o.includes(t.b) && t.a !== t.b).map(t => t.open ? { a: t.a, b: t.b, open: true } : { a: t.a, b: t.b }); };
+function turnTrades(r) {
+ const o = turnOrder(r), ok = t => t && o.includes(t.a) && o.includes(t.b) && t.a !== t.b;
+ return (Array.isArray(r && r.trades) ? r.trades : []).filter(ok).map(t => t.open ? { a: t.a, b: t.b, open: true, ...(ok(t.debt) ? { debt: { a: t.debt.a, b: t.debt.b } } : {}) } : { a: t.a, b: t.b });
+}
 const turnOpen = r => turnTrades(r).find(t => t.open);
 function turnDoer(r) { const h = turnHolder(r), o = turnOrder(r), w = (Array.isArray(r.who) ? r.who : []).filter(id => person(id)); return w.length === 1 && (o.includes(w[0]) || r.turnOf) ? w[0] : h; }
 // Who does slot s's turn: s, unless someone owes s a turn from a swap.
@@ -339,14 +343,26 @@ function turnTo(s, trades) {
  const i = trades.findIndex(t => !t.open && t.b === s);
  return i < 0 ? { who: [s], turnOf: '', trades } : { who: [trades[i].a], turnOf: s, trades: trades.filter((_, j) => j !== i) };
 }
-// Done: the swap made for this turn is now owed back. Skipped: nobody did it, so that swap is off.
+// The payback this turn is, if any: someone in the order doing another's turn with no swap open.
+function turnDebt(r) {
+ const open = turnOpen(r); if (open) return open.debt || null;
+ const h = turnHolder(r), d = turnDoer(r);
+ return d !== h && turnOrder(r).includes(d) ? { a: d, b: h } : null;
+}
+// Done: the swap made for this turn is now owed back. Skipped: nobody did it, so a swap made for it
+// is off, but a payback it was moves on to the owner's next turn.
 const turnDone = r => takesTurns(r) ? turnTo(turnAfter(r, turnHolder(r)), turnTrades(r).map(t => ({ a: t.a, b: t.b }))) : {};
-const turnSkip = r => takesTurns(r) ? turnTo(turnAfter(r, turnHolder(r)), turnTrades(r).filter(t => !t.open)) : {};
+function turnSkip(r) {
+ if (!takesTurns(r)) return {};
+ const debt = turnDebt(r);
+ return turnTo(turnAfter(r, turnHolder(r)), [...turnTrades(r).filter(t => !t.open), ...(debt ? [debt] : [])]);
+}
 function turnGive(r, id) {
  if (!takesTurns(r) || !turnOrder(r).includes(id)) return {};
  const h = turnHolder(r), open = turnOpen(r), from = open ? open.a : turnDoer(r), kept = turnTrades(r).filter(t => !t.open);
  if (id === from) return { who: [from], turnOf: from === h ? '' : h, trades: kept };
- return { who: [id], turnOf: id === h ? '' : h, trades: [...kept, { a: from, b: id, open: true }] };
+ const debt = turnDebt(r);
+ return { who: [id], turnOf: id === h ? '' : h, trades: [...kept, { a: from, b: id, open: true, ...(debt ? { debt } : {}) }] };
 }
 // What a saved job keeps from its sheet: with an order of two or more, the turn and any swaps stay as
 // they are while the people in them are still in the order; else the turn goes to whoever's next.
