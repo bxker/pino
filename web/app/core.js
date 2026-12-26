@@ -225,7 +225,7 @@ function eventOn(e, day) {
  if (e.repeat === 'yearly') return day.slice(5) === e.date.slice(5);
  return false;
 }
-const taskLate = t => !t.done && t.due && t.due < today();
+const taskLate = t => (!t.done && !!t.due && t.due < today()) || waitLate(t);
 const routineLate = r => r.next && r.next < today();
 const billLate = b => !b.paidFor && b.due && b.due < today() && !b.autopay;
 function itemsOn(day) {
@@ -309,6 +309,20 @@ function taskNext(k) {
  while (stepDate(base, i * n, k.unit) <= after) i++;
  return stepDate(base, i * n, k.unit);
 }
+/* ================= tasks waiting on someone ================= */
+// While a task waits, due is the follow-up date and its own deadline and time wait in waitDue and
+// waitTime. Reminders on the server and on devices then follow the follow-up date by themselves.
+const waitState = (k, day = today()) => !k || k.done || !k.waitOn ? '' : k.due && k.due > day ? 'waiting' : 'back';
+function waitSaved({ due, time, waitOn, until }) {
+ waitOn = String(waitOn || '').trim().slice(0, 60);
+ return waitOn ? { waitOn, waitDue: due || '', waitTime: time || '', due: until || addDays(today(), 7), time: '' } : { waitOn: '', waitDue: '', waitTime: '', due: due || '', time: time || '' };
+}
+// A deadline that passes while the task waits or before its follow-up: no reminder fires for it
+// then, so it shows as late.
+const waitLate = (k, day = today()) => !!waitState(k, day) && !!k.waitDue && k.waitDue < day;
+const waitWarn = (due, until) => due && until && until > due ? `That’s after it’s due (${shortDate(due)}). There’s no reminder for the due date while it waits, and it shows as late once that passes.` : '';
+const waitStop = k => k && k.waitOn ? { waitOn: '', waitDue: '', waitTime: '', due: k.waitDue || '', time: k.waitTime || '' } : {};
+
 /* ================= house jobs that take turns ================= */
 // turns is the order people take a job in, and who is whoever does the turn now. turnOf is the
 // person whose turn it is while someone else does it. A swap is a trade: Ben does Ana's turn now,

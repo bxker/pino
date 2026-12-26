@@ -25,15 +25,23 @@ function addLinks(owner, ids) {
  patch(owner, { links: cur }, 'edited', 'Linked ' + ids.map(i => (R.get(i) || {}).title).join(', '));
 }
 function finishTask(id) {
- const k = R.get(id); if (!k) return;
- if (k.done) { patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'); return; }
+ const k0 = R.get(id); if (!k0) return;
+ if (k0.done) { patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'); return; }
+ // Done ends any waiting: the task's own deadline and time come back first.
+ const unwait = waitStop(k0), k = { ...k0, ...unwait }, wait = { waitOn: k0.waitOn || '', waitDue: k0.waitDue || '', waitTime: k0.waitTime || '', time: k0.time || '' };
  if (k.every) { // it stays, with its next date
-  const prev = { due: k.due, lastDone: k.lastDone || '', lastBy: k.lastBy || '' }, next = taskNext(k);
-  patch(id, { due: next, lastDone: today(), lastBy: me() }, 'completed', 'Next ' + shortDate(next));
+  const prev = { due: k0.due, lastDone: k.lastDone || '', lastBy: k.lastBy || '', ...(k0.waitOn ? wait : {}) }, next = taskNext(k);
+  patch(id, { ...unwait, due: next, lastDone: today(), lastBy: me() }, 'completed', 'Next ' + shortDate(next));
   toast(`Done: ${k.title}. Next ${dayLabel(next)}`, () => patch(id, prev, 'reopened')); return;
  }
- patch(id, { done: true, doneAt: Date.now(), doneBy: me() }, 'completed');
- toast('Done: ' + k.title, () => patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'));
+ patch(id, { ...unwait, done: true, doneAt: Date.now(), doneBy: me() }, 'completed');
+ toast('Done: ' + k.title, () => patch(id, { done: false, doneAt: 0, doneBy: '', ...(k0.waitOn ? { ...wait, due: k0.due } : {}) }, 'reopened'));
+}
+function stopWaiting(id) {
+ const k = R.get(id); if (!k || !k.waitOn) return; const ch = waitStop(k);
+ const prev = { waitOn: k.waitOn, waitDue: k.waitDue || '', waitTime: k.waitTime || '', due: k.due, time: k.time || '' };
+ patch(id, ch, 'edited', 'Stopped waiting on ' + k.waitOn);
+ toast(`Back in your tasks${ch.due ? ', due ' + dayLabel(ch.due) : ''}`, () => patch(id, prev, 'edited'));
 }
 function routineDone(id) {
  const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
@@ -98,7 +106,12 @@ function act(a, el) {
   /* tasks */
   case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
-  case 'task-snooze': { const k = R.get(id); if (k) { const d = addDays(today(), +el.dataset.n); patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); } break; }
+  case 'task-snooze': { const k = R.get(id); if (!k) break; const d = addDays(today(), +el.dataset.n);
+   // a waiting task is late by its own due date, so that is the date these buttons move, with the
+   // follow-up too when that has also passed
+   if (waitLate(k)) { const both = k.due && k.due < today(); patch(id, both ? { waitDue: d, due: d } : { waitDue: d }, 'snoozed', (both ? '' : 'due date ') + 'to ' + shortDate(d)); toast((both ? 'Moved to ' : 'Due date moved to ') + dayLabel(d), () => patch(id, { waitDue: k.waitDue, due: k.due }, 'snoozed')); break; }
+   patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); break; }
+  case 'wait-stop': { stopWaiting(id); const box = $('wait-box'), k = R.get(id); if (box && k && U.sheet && U.sheet.id === id) { box.outerHTML = waitField(k); const f = $('wait-box'); if (f && f.querySelector('summary')) f.querySelector('summary').focus(); } break; }
   case 'task-proj': U.taskProject = id; render(); break;
   /* lists */
   case 'open-list': U.listId = id; saveUi(); closeSheet(); if (U.view !== 'lists') go('lists'); else render(); break;
@@ -210,6 +223,7 @@ document.addEventListener('input', e => {
  else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; render(); }
  else if (t.dataset && t.dataset.input === 'pfolder-move') { const fo = t.value; const p = R.get(t.dataset.id); if (p && (p.folder || '') !== fo) { patch(p.id, { folder: fo }, false); toast(fo ? 'Moved to ' + ((HOME.folders || []).find(x => x.id === fo) || {}).name : 'Moved to Notes'); } }
  else if (t.name === 'progress' && $('pout')) $('pout').textContent = t.value + '%';
+ else if ((t.name === 'due' || t.name === 'waitUntil' || t.name === 'waitOn') && $('wait-warn') && t.form) { const f = t.form, w = f.waitOn && f.waitOn.value.trim() ? waitWarn(f.due.value, f.waitUntil.value) : ''; $('wait-warn').textContent = w; $('wait-warn').hidden = !w; }
 });
 document.addEventListener('change', async e => {
  const t = e.target;
@@ -245,8 +259,11 @@ document.addEventListener('submit', e => {
   case 'page-title': { patch(f.dataset.id, { title: v('title') || 'Untitled' }, 'edited'); f.querySelector('input').blur(); return; }
   case 'event': { if (!v('title') || !v('date')) return; const st = v('start'), en = v('end'); if (st && en && en < st) { const er = $('ferr'); er.hidden = false; er.textContent = 'The end time is before the start time.'; return; } put({ ...base('ev', { type: 'event' }), title: v('title'), date: v('date'), start: st, end: en, who: readWho(f), repeat: v('repeat'), alert: v('alert'), where: v('where'), notes: readNotes(), links: readLinks(f) }); U.calDay = v('date'); closeSheet(); toast(s.id ? 'Saved' : 'Added to ' + dayLabel(v('date'))); return; }
   case 'task': { if (!v('title')) return; const b = base('tk', { type: 'task' }), [every, unit] = v('repeat') === 'other' ? [Math.min(99, Math.max(1, Math.round(+v('every')) || 1)), v('unit')] : v('repeat') ? [+v('repeat').split(' ')[0], v('repeat').split(' ')[1]] : [0, ''];
-   const due = v('due') || (v('time') || every ? today() : ''), same = b.from && b.due === due && +b.every === every && b.unit === unit;
-   put({ done: false, ...b, ...(every && b.done ? { done: false, doneAt: 0, doneBy: '' } : {}), every, unit, from: !every ? '' : same ? b.from : due, title: v('title'), due, time: v('time'), who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Task added'); return; }
+   const due = v('due') || (v('time') || every ? today() : ''), same = b.from && (b.waitOn ? b.waitDue : b.due) === due && +b.every === every && b.unit === unit;
+   const wait = waitSaved({ due, time: v('time'), waitOn: v('waitOn'), until: v('waitUntil') }), started = wait.waitOn && wait.waitOn !== b.waitOn;
+   put({ done: false, ...b, ...(every && b.done ? { done: false, doneAt: 0, doneBy: '' } : {}), every, unit, from: !every ? '' : same ? b.from : due, title: v('title'), ...wait, who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) },
+    started ? 'waiting on ' + wait.waitOn + ' for' : b.waitOn && !wait.waitOn ? 'edited' : undefined, started ? 'Follow up ' + shortDate(wait.due) : b.waitOn && !wait.waitOn ? 'Stopped waiting on ' + b.waitOn : undefined);
+   closeSheet(); toast(started ? `Waiting on ${wait.waitOn}. Back in your tasks ${dayLabel(wait.due)}` : s.id ? 'Saved' : 'Task added'); return; }
   case 'goal': { if (!v('title')) return; const b = base('g', { type: 'goal', log: {} }); let st = v('start'), du = v('due'); if (st && du && st > du) [st, du] = [du, st]; const status = v('status'); const prog = f.progress ? +f.progress.value : b.progress || 0; U.lastArea = v('category'); put({ ...b, title: v('title'), category: v('category'), status, who: readWho(f), cadence: v('cadence'), priority: v('priority'), start: st, due: du, target: v('target'), notes: readNotes(), links: readLinks(f), progress: status === 'Done' ? 100 : prog }, s.id && b.status !== status && status === 'Done' ? 'completed' : undefined); closeSheet(); toast(s.id ? 'Saved' : 'Goal added'); return; }
   case 'meal': { if (!v('title')) return; const b = base('meal', { type: 'meal' }); const ing = f.ingredients.value; put({ ...b, title: v('title'), date: v('date'), cook: v('cook'), ingredients: ing, recipe: f.recipe ? f.recipe.value : (b.recipe || ''), shopped: b.ingredients === ing ? !!b.shopped : false }, s.id ? 'edited' : 'planned'); closeSheet(); return; }
   case 'recipe': { if (!v('title')) return; put({ ...base('rc', { type: 'recipe' }), title: v('title'), ingredients: f.ingredients.value, steps: readNotes(), tags: v('tags') }); closeSheet(); return; }

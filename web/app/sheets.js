@@ -40,14 +40,24 @@ function sheetTask(id, o = {}) {
  U.sheet = { kind: 'task', id };
  openSheet(`${shead(id ? 'Task' : 'New task')}<form data-form="task" autocomplete="off">
 <label class="field"><span>Task</span><input type="text" name="title" value="${esc(k.title)}" maxlength="140" required></label>
-<div class="two"><label class="field"><span>Due</span><input type="date" name="due" value="${esc(k.due || '')}"></label><label class="field"><span>Time</span><input type="time" name="time" value="${esc(k.time || '')}"></label></div>
+<div class="two"><label class="field"><span>Due</span><input type="date" name="due" value="${esc((k.waitOn ? k.waitDue : k.due) || '')}"></label><label class="field"><span>Time</span><input type="time" name="time" value="${esc((k.waitOn ? k.waitTime : k.time) || '')}"></label></div>
 <label class="field"><span>Repeats</span>${sel('repeat', REPEATS, !k.every ? '' : REPEATS.some(([x]) => x === k.every + ' ' + k.unit) ? k.every + ' ' + k.unit : 'other')}</label>
 <div class="two" id="rep-other"${k.every && !REPEATS.some(([x]) => x === k.every + ' ' + k.unit) ? '' : ' hidden'}><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" inputmode="numeric" value="${esc(k.every || 2)}"></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], k.unit || 'weeks')}</label></div>
+${waitField(k)}
 ${whoPick(k.who)}
 <label class="field"><span>Project</span>${sel('project', [['', 'No project'], ...projects().filter(p => p.status !== 'Done' || p.id === k.project).map(p => [p.id, p.title])], k.project || '')}</label>
 ${linkField(linksOf(k))}
 ${notesField(k.notes)}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? `<button type="button" class="btn" data-act="task-tick" data-id="${id}" data-close="1">${k.done ? 'Mark not done' : k.every ? 'Done this time' : 'Mark done'}</button>` : ''}${delBtn(id)}</div>${id && k.createdBy ? `<p class="note">Added by ${esc(pName(k.createdBy))}${k.done && k.doneBy ? ' · done by ' + esc(pName(k.doneBy)) : k.every && k.lastDone ? ' · last done ' + esc(shortDate(k.lastDone)) + (k.lastBy ? ' by ' + esc(pName(k.lastBy)) : '') : ''}</p>` : ''}</form>`);
+}
+// Waiting on someone outside the household: the task leaves the open ones until the follow-up date.
+function waitField(k) {
+ const on = !!k.waitOn && !k.done;
+ const warn = on ? waitWarn(k.waitDue, k.due) : '';
+ return `<details class="more wait" id="wait-box"${on ? ' open' : ''}><summary>${on ? 'Waiting on ' + esc(k.waitOn) : 'Waiting on someone?'}</summary>
+<div class="two"><label class="field"><span>Waiting on</span><input type="text" name="waitOn" value="${esc(on ? k.waitOn : '')}" maxlength="60" placeholder="The plumber, Bob’s Roofing…"></label><label class="field"><span>Follow up on</span><input type="date" name="waitUntil" value="${esc(on ? k.due : addDays(today(), 7))}"></label></div>
+<p class="note late" id="wait-warn" style="margin-top:6px"${warn ? '' : ' hidden'}>${esc(warn)}</p>
+<p class="note" style="margin-top:6px">${on ? `It comes back with “Follow up with ${esc(k.waitOn)}” on that date.` : 'It leaves your open tasks and comes back on the follow-up date.'}</p>${on ? `<div class="minis"><button type="button" class="mini" data-act="wait-stop" data-id="${k.id}">Stop waiting</button></div>` : ''}</details>`;
 }
 function sheetGoal(id) {
  const g = id ? R.get(id) : { title: '', category: U.lastArea || 'Health', who: U.who === 'all' ? [] : [U.who], status: 'Planned', due: '', start: '', cadence: '', target: '', progress: 0, notes: '', priority: 'Medium', links: [] };
@@ -258,7 +268,7 @@ function buildIcs(o) {
   if (a && a !== 'none') L.push(...alarm(':-PT' + (+a) + 'M', e.title));
   L.push('END:VEVENT');
  }
- if (o.tasks) for (const k of openTasks()) if (k.due) allDay(k.id, k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
+ if (o.tasks) for (const k of openTasks()) if (k.waitDue || k.due) allDay(k.id, k.waitOn && k.waitDue ? k.waitDue : k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
  if (o.bills) for (const b of bills()) if (!b.paidFor && b.due) allDay(b.id, b.due, 'Pay ' + b.title + (b.amount ? ' ' + money(b.amount) : '') + (b.autopay ? ' (autopay)' : ''), '', ';RELATED=START:-PT15H', b.repeat && RR[b.repeat] ? RR[b.repeat] : '');
  if (o.routines) for (const r of routines()) if (r.next) allDay(r.id, r.next, r.title, 'Every ' + r.every + ' ' + r.unit + (r.area ? ' · ' + r.area : ''), ';RELATED=START:PT9H');
  for (const g of goals()) {
