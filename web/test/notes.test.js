@@ -8,7 +8,7 @@ const same = (x, y, m) => assert.deepEqual(JSON.parse(JSON.stringify(x)), y, m);
 function app() {
  const a = load(['core.js', 'editor.js', 'views1.js', 'views2.js', 'notes.js', 'search.js', 'sheets.js', 'actions.js'],
   ['viewPages', 'act', 'folders', 'folderOf', 'folderPath', 'parentOf', 'canNest', 'nestFolder', 'moveNote', 'deleteFolder',
-   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'icon', 'mdInline', 'backlinks', 'plainText', 'searchNotes', 'switcherRows', 'snipOf', 'noteEntry', 'setDB: d => { DB = d; }'],
+   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'icon', 'mdInline', 'backlinks', 'plainText', 'searchNotes', 'switcherRows', 'snipOf', 'noteEntry', 'mdToHtml', 'slashMatches', 'setDB: d => { DB = d; }'],
   'function viewSearch() { return ""; } window.scrollTo = () => {}; const HOME_ = () => HOME;');
  a.setHome({ name: 'Our home', people: [{ id: 'ana', name: 'Ana', c: 1 }] });
  a.setMe('ana');
@@ -323,4 +323,41 @@ test('Renaming a linked note updates what search finds in the notes that link to
  assert.equal(a.searchNotes('remodel').length, 0);
  a.R.set('reno', { ...a.R.get('reno'), title: 'Kitchen remodel', updatedAt: 2 });
  same(a.searchNotes('remodel').map(h => h.p.id).sort(), ['dw', 'reno']);
+});
+
+test('Lists nest by two spaces, code keeps what was typed, and the / menu filters as you type', () => {
+ const a = app();
+ assert.equal(a.mdToHtml('- a\n  - b\n    - c\n- d'), '<ul><li>a</li><ul><li>b</li><ul><li>c</li></ul></ul><li>d</li></ul>');
+ assert.equal(a.mdToHtml('- [ ] a\n  - [x] b'), '<ul class="cl"><li data-c="0">a</li><ul class="cl"><li data-c="1">b</li></ul></ul>');
+ assert.equal(a.mdToHtml('1. one\n- two'), '<ol><li>one</li></ol><ul><li>two</li></ul>');
+ assert.equal(a.mdToHtml('```\nif (a < b) **x**\n  indented\n```\nafter'), '<pre>if (a &lt; b) **x**\n  indented</pre><p>after</p>');
+ assert.equal(a.mdToHtml('```\nnever closed'), '<pre>never closed</pre>');
+ assert.equal(a.mdToHtml('use `npm **i**` here'), '<p>use <code>npm **i**</code> here</p>');
+ same(a.slashMatches('').map(x => x[0]), ['h', 'cl', 'ul', 'ol', 'q', 'code', 'hr', 'wiki']);
+ same(a.slashMatches('che').map(x => x[0]), ['cl']);
+ same(a.slashMatches('list').map(x => x[0]), ['ul', 'ol']);
+ same(a.slashMatches('note').map(x => x[0]), ['wiki']);
+ same(a.slashMatches('zzz'), []);
+});
+
+test('Escape leaves the note’s text, except in a sheet, where it still closes the sheet', () => {
+ const a = app();
+ const press = inSheet => { let blurred = false; const ed = { closest: sel => (sel === '#sheet' && inSheet ? {} : null), blur() { blurred = true; } }; a.fire('keydown', { key: 'Escape', target: { closest: sel => (sel === '.ed' ? ed : null) }, preventDefault() {}, stopImmediatePropagation() {} }); return blurred; };
+ assert.equal(press(false), true);
+ assert.equal(press(true), false);
+});
+
+test('Text dropped from elsewhere goes in as plain text; a drag within the same note is left to the browser', () => {
+ const a = app();
+ let blocked = 0;
+ const ed = { closest: () => null }, inEd = { closest: sel => (sel === '.ed' ? ed : null) };
+ const drop = () => a.fire('drop', { target: inEd, dataTransfer: { getData: () => '' }, preventDefault() { blocked++; } });
+ drop();
+ assert.equal(blocked, 1, 'from elsewhere: handled here');
+ a.fire('dragstart', { target: inEd });
+ drop();
+ assert.equal(blocked, 1, 'from the same note: the browser moves it');
+ a.fire('dragend', {});
+ drop();
+ assert.equal(blocked, 2);
 });
