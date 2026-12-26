@@ -136,3 +136,55 @@ test('the sheet starts and stops a wait, and a repeating task keeps its own date
   ui.fire('submit', { target: taskForm({ title: 'Filter', due: '2099-02-01', repeat: '1 months', waitOn: 'Bob', waitUntil: '2099-01-25' }), preventDefault() {} });
   assert.deepEqual([ui.R.get(rep.id).from, ui.R.get(rep.id).waitDue, ui.R.get(rep.id).due], ['2099-02-01', '2099-02-01', '2099-01-25']);
 });
+
+const press = (ui, act, id, data = {}) => { const el = { tagName: 'BUTTON', dataset: { act, id, ...data }, closest: () => null }; ui.fire('click', { target: { closest: sel => sel === '[data-act]' ? el : null }, preventDefault() {}, stopPropagation() {} }); };
+
+test('on a late waiting task, Tomorrow and Next week move its due date, not the follow-up', () => {
+  const ui = pageApp();
+  const k = task({ waitOn: 'Bob', waitDue: ymdIn(-2), due: ymdIn(5) });
+  ui.R.set(k.id, k); ui.els['toast-text'] = { textContent: '' };
+  press(ui, 'task-snooze', k.id, { n: '1' });
+  assert.deepEqual([ui.R.get(k.id).waitDue, ui.R.get(k.id).due], [ymdIn(1), ymdIn(5)]);
+  assert.match(ui.els['toast-text'].textContent, /^Due date moved to Tomorrow/);
+  ui.undo();
+  assert.deepEqual([ui.R.get(k.id).waitDue, ui.R.get(k.id).due], [ymdIn(-2), ymdIn(5)]);
+  // not waiting: as before
+  const plainTask = task({ id: 'tk_9', due: ymdIn(-2) });
+  ui.R.set(plainTask.id, plainTask);
+  press(ui, 'task-snooze', plainTask.id, { n: '7' });
+  assert.equal(ui.R.get(plainTask.id).due, ymdIn(7));
+});
+
+test('on the follow-up day, a due date that already passed still shows, and counts as late', () => {
+  const ui = pageApp();
+  const k = task({ waitOn: 'Bob', waitDue: ymdIn(-1), due: ymdIn(0) });
+  assert.equal(ui.waitLate(k), true);
+  assert.match(text(ui.card({ k: 'task', r: k }, { late: true })), /Follow up with Bob · late since Yesterday · Today/);
+  ui.R.set(k.id, k);
+  assert.match(text(ui.viewTasks()), /Late 1 Fix the gutter Follow up with Bob/);
+});
+
+test('the warning also follows typing who it waits on', () => {
+  const ui = pageApp();
+  const warn = { textContent: '', hidden: true };
+  ui.els['wait-warn'] = warn;
+  const form = { due: field('2099-01-10'), waitUntil: field('2099-01-12'), waitOn: field('') };
+  ui.fire('input', { target: { name: 'waitOn', dataset: {}, form } });
+  assert.equal(warn.hidden, true);
+  form.waitOn.value = 'Bob';
+  ui.fire('input', { target: { name: 'waitOn', dataset: {}, form } });
+  assert.deepEqual([warn.hidden, /after it’s due/.test(warn.textContent)], [false, true]);
+});
+
+test('Stop waiting in the sheet keeps the sheet open', () => {
+  const ui = pageApp();
+  const k = task({ waitOn: 'Bob', waitDue: '2099-02-01', due: '2099-01-12' });
+  ui.R.set(k.id, k);
+  ui.U.sheet = { kind: 'task', id: k.id };
+  const box = { querySelector: () => null };
+  ui.els['wait-box'] = box;
+  press(ui, 'wait-stop', k.id);
+  assert.deepEqual([ui.R.get(k.id).waitOn, ui.R.get(k.id).due], ['', '2099-02-01']);
+  assert.equal(ui.U.sheet && ui.U.sheet.id, k.id);
+  assert.match(box.outerHTML, /Waiting on someone\?/);
+});

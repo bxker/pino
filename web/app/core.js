@@ -317,8 +317,9 @@ function waitSaved({ due, time, waitOn, until }) {
  waitOn = String(waitOn || '').trim().slice(0, 60);
  return waitOn ? { waitOn, waitDue: due || '', waitTime: time || '', due: until || addDays(today(), 7), time: '' } : { waitOn: '', waitDue: '', waitTime: '', due: due || '', time: time || '' };
 }
-// A deadline that passes while the task waits: no reminder fires for it then, so it shows as late.
-const waitLate = (k, day = today()) => waitState(k, day) === 'waiting' && !!k.waitDue && k.waitDue < day;
+// A deadline that passes while the task waits or before its follow-up: no reminder fires for it
+// then, so it shows as late.
+const waitLate = (k, day = today()) => !!waitState(k, day) && !!k.waitDue && k.waitDue < day;
 const waitWarn = (due, until) => due && until && until > due ? `That’s after it’s due (${shortDate(due)}). There’s no reminder for the due date while it waits, and it shows as late once that passes.` : '';
 const waitStop = k => k && k.waitOn ? { waitOn: '', waitDue: '', waitTime: '', due: k.waitDue || '', time: k.waitTime || '' } : {};
 

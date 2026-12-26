@@ -106,7 +106,10 @@ function act(a, el) {
   /* tasks */
   case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
-  case 'task-snooze': { const k = R.get(id); if (k) { const d = addDays(today(), +el.dataset.n); patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); } break; }
+  case 'task-snooze': { const k = R.get(id); if (!k) break; const d = addDays(today(), +el.dataset.n);
+   // a waiting task is late by its own due date, so that is the date these buttons move
+   if (waitLate(k)) { patch(id, { waitDue: d }, 'snoozed', 'due date to ' + shortDate(d)); toast('Due date moved to ' + dayLabel(d), () => patch(id, { waitDue: k.waitDue }, 'snoozed')); break; }
+   patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); break; }
   case 'wait-stop': { stopWaiting(id); const box = $('wait-box'), k = R.get(id); if (box && k && U.sheet && U.sheet.id === id) { box.outerHTML = waitField(k); const f = $('wait-box'); if (f && f.querySelector('summary')) f.querySelector('summary').focus(); } break; }
   case 'task-proj': U.taskProject = id; render(); break;
   /* lists */
@@ -219,7 +222,7 @@ document.addEventListener('input', e => {
  else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; render(); }
  else if (t.dataset && t.dataset.input === 'pfolder-move') { const fo = t.value; const p = R.get(t.dataset.id); if (p && (p.folder || '') !== fo) { patch(p.id, { folder: fo }, false); toast(fo ? 'Moved to ' + ((HOME.folders || []).find(x => x.id === fo) || {}).name : 'Moved to Notes'); } }
  else if (t.name === 'progress' && $('pout')) $('pout').textContent = t.value + '%';
- else if ((t.name === 'due' || t.name === 'waitUntil') && $('wait-warn') && t.form) { const f = t.form, w = f.waitOn && f.waitOn.value.trim() ? waitWarn(f.due.value, f.waitUntil.value) : ''; $('wait-warn').textContent = w; $('wait-warn').hidden = !w; }
+ else if ((t.name === 'due' || t.name === 'waitUntil' || t.name === 'waitOn') && $('wait-warn') && t.form) { const f = t.form, w = f.waitOn && f.waitOn.value.trim() ? waitWarn(f.due.value, f.waitUntil.value) : ''; $('wait-warn').textContent = w; $('wait-warn').hidden = !w; }
 });
 document.addEventListener('change', async e => {
  const t = e.target;
