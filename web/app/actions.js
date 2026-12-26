@@ -120,8 +120,9 @@ function act(a, el) {
   case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
   case 'task-snooze': { const k = R.get(id); if (!k) break; const d = addDays(today(), +el.dataset.n);
-   // a waiting task is late by its own due date, so that is the date these buttons move
-   if (waitLate(k)) { patch(id, { waitDue: d }, 'snoozed', 'due date to ' + shortDate(d)); toast('Due date moved to ' + dayLabel(d), () => patch(id, { waitDue: k.waitDue }, 'snoozed')); break; }
+   // a waiting task is late by its own due date, so that is the date these buttons move, with the
+   // follow-up too when that has also passed
+   if (waitLate(k)) { const both = k.due && k.due < today(); patch(id, both ? { waitDue: d, due: d } : { waitDue: d }, 'snoozed', (both ? '' : 'due date ') + 'to ' + shortDate(d)); toast((both ? 'Moved to ' : 'Due date moved to ') + dayLabel(d), () => patch(id, { waitDue: k.waitDue, due: k.due }, 'snoozed')); break; }
    patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); break; }
   case 'wait-stop': { stopWaiting(id); const box = $('wait-box'), k = R.get(id); if (box && k && U.sheet && U.sheet.id === id) { box.outerHTML = waitField(k); const f = $('wait-box'); if (f && f.querySelector('summary')) f.querySelector('summary').focus(); } break; }
   case 'task-proj': U.taskProject = id; render(); break;

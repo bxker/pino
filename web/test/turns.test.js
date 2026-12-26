@@ -89,6 +89,21 @@ test('skipping a turn passes it on without doing it, and calls off a swap made f
   assert.deepEqual(plain(app.turnSkip(job({ who: ['ben'] }))), {});
 });
 
+test('skipping a turn that pays back a swap moves the payback on, it does not forgive it', () => {
+  app.setHome(people(['ana', 'ben', 'cy']));
+  // Ana swapped with Ben, so Ana does Ben's next turn; that week is skipped, so she does Ben's one after
+  assert.deepEqual(play(job({ turns: ['ana', 'ben'], who: ['ana'] }), ['swap:ben', 'done', 'skip', 'done', 'done', 'done', 'done']), ['ben', '-', 'ana', 'ana', 'ana', 'ben']);
+  assert.deepEqual(plain(app.turnSkip(job({ turns: ['ana', 'ben'], who: ['ana'], turnOf: 'ben' }))), { who: ['ana'], turnOf: '', trades: [{ a: 'ana', b: 'ben' }] });
+  // the payback swapped back to Ben, then skipped: Ana still owes him one
+  assert.deepEqual(play(job({ turns: ['ana', 'ben'], who: ['ana'] }), ['swap:ben', 'done', 'swap:ben', 'skip', 'done', 'done', 'done', 'done']), ['ben', '-', 'ana', 'ana', 'ana', 'ben']);
+  // the payback swapped on to Cy, then skipped: the swap with Cy is off, and Ana still owes Ben
+  assert.deepEqual(play(job({ turns: ['ana', 'ben', 'cy'], who: ['ana'] }), ['swap:ben', 'done', 'swap:cy', 'skip', 'done', 'done', 'done', 'done']), ['ben', '-', 'cy', 'ana', 'ana', 'cy']);
+  // swapped back and done by Ben: Ana owes Ben once, not twice
+  assert.deepEqual(play(job({ turns: ['ana', 'ben'], who: ['ana'] }), ['swap:ben', 'done', 'swap:ben', 'done', 'done', 'done', 'done']), ['ben', 'ben', 'ana', 'ana', 'ana']);
+  // someone covering from old data, outside the order, owes nothing
+  assert.deepEqual(plain(app.turnSkip(job({ turns: ['ana', 'ben'], who: ['cy'], turnOf: 'ana' }))), { who: ['ben'], turnOf: '', trades: [] });
+});
+
 test('a swap with someone who left the household is dropped', () => {
   app.setHome(people(['ana', 'ben', 'cy']));
   const owed = job({ turns: ['ana', 'ben', 'cy'], who: ['ben'], trades: [{ a: 'dee', b: 'cy' }, { a: 'ana', b: 'cy' }] });
@@ -170,6 +185,13 @@ test('undo after skipping or swapping puts the turn and the swaps back', () => {
   assert.deepEqual(state(ui.R.get(r.id)), [['ana'], '', []]);
   ui.undo();
   assert.deepEqual(state(ui.R.get(r.id)), [['cy'], 'ana', [{ a: 'ana', b: 'cy', open: true }]]);
+  // skipping a payback, and undo
+  const p = job({ id: 'rt_2', turns: ['ana', 'ben'], who: ['ana'], turnOf: 'ben' });
+  ui.R.set(p.id, p);
+  ui.routineTurn(p.id);
+  assert.deepEqual(state(ui.R.get(p.id)), [['ana'], '', [{ a: 'ana', b: 'ben' }]]);
+  ui.undo();
+  assert.deepEqual(state(ui.R.get(p.id)), [['ana'], 'ben', []]);
 });
 
 test('who is set to whoever does the turn when it no longer says so', () => {

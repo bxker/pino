@@ -43,7 +43,7 @@ test('the card says who it waits on, and "Follow up with" once it is back', () =
   assert.match(waiting, /Waiting on Bob · due .* · follow up /);
   assert.match(waiting, /Stop waiting/);
   const back = text(app.card({ k: 'task', r: task({ waitOn: 'Bob', due: '2000-01-12' }) }, { late: true }));
-  assert.match(back, /Follow up with Bob · Late since /);
+  assert.match(back, /Follow up with Bob since Wed Jan 12, 2000 ·/);
   assert.doesNotMatch(text(app.card({ k: 'task', r: task({}) })), /Follow up|Waiting/);
 });
 
@@ -148,6 +148,14 @@ test('on a late waiting task, Tomorrow and Next week move its due date, not the 
   assert.match(ui.els['toast-text'].textContent, /^Due date moved to Tomorrow/);
   ui.undo();
   assert.deepEqual([ui.R.get(k.id).waitDue, ui.R.get(k.id).due], [ymdIn(-2), ymdIn(5)]);
+  // both dates passed: both move, so the task leaves Late at once
+  const both = task({ id: 'tk_8', waitOn: 'Bob', waitDue: ymdIn(-3), due: ymdIn(-1) });
+  ui.R.set(both.id, both);
+  press(ui, 'task-snooze', both.id, { n: '1' });
+  assert.deepEqual([ui.R.get(both.id).waitDue, ui.R.get(both.id).due], [ymdIn(1), ymdIn(1)]);
+  assert.match(ui.els['toast-text'].textContent, /^Moved to Tomorrow/);
+  ui.undo();
+  assert.deepEqual([ui.R.get(both.id).waitDue, ui.R.get(both.id).due], [ymdIn(-3), ymdIn(-1)]);
   // not waiting: as before
   const plainTask = task({ id: 'tk_9', due: ymdIn(-2) });
   ui.R.set(plainTask.id, plainTask);
@@ -159,7 +167,8 @@ test('on the follow-up day, a due date that already passed still shows, and coun
   const ui = pageApp();
   const k = task({ waitOn: 'Bob', waitDue: ymdIn(-1), due: ymdIn(0) });
   assert.equal(ui.waitLate(k), true);
-  assert.match(text(ui.card({ k: 'task', r: k }, { late: true })), /Follow up with Bob · late since Yesterday · Today/);
+  assert.match(text(ui.card({ k: 'task', r: k }, { late: true })), /Follow up with Bob today · was due Yesterday ·/);
+  assert.match(text(ui.card({ k: 'task', r: task({ waitOn: 'Bob', waitDue: ymdIn(-3), due: ymdIn(-1) }) }, { late: true })), /Follow up with Bob since Yesterday · was due [A-Z][a-z]{2} [A-Z][a-z]{2} \d+ ·/);
   ui.R.set(k.id, k);
   assert.match(text(ui.viewTasks()), /Late 1 Fix the gutter Follow up with Bob/);
 });
