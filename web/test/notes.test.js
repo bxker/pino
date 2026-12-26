@@ -8,7 +8,7 @@ const same = (x, y, m) => assert.deepEqual(JSON.parse(JSON.stringify(x)), y, m);
 function app() {
  const a = load(['core.js', 'editor.js', 'views1.js', 'views2.js', 'notes.js', 'sheets.js', 'actions.js'],
   ['viewPages', 'act', 'folders', 'folderOf', 'folderPath', 'parentOf', 'canNest', 'nestFolder', 'moveNote', 'deleteFolder',
-   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'setDB: d => { DB = d; }'],
+   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'icon', 'setDB: d => { DB = d; }'],
   'function viewSearch() { return ""; } window.scrollTo = () => {}; const HOME_ = () => HOME;');
  a.setHome({ name: 'Our home', people: [{ id: 'ana', name: 'Ana', c: 1 }] });
  a.setMe('ana');
@@ -188,4 +188,17 @@ test('Moving a note, making a folder inside a folder, and undo', () => {
  assert.equal(a.folders().find(x => x.title === 'Too deep').parent, '', 'a fourth level goes to the top instead');
  f = form(ap.id, 'Kitchen appliances', 'h'); a.NOTES_FORM.folder(f, v(f));
  assert.equal(a.R.get(ap.id).title, 'Kitchen appliances');
+});
+
+test('A note’s saved icon can’t put markup into the page, wherever icons are drawn', () => {
+ const a = app(), probe = 'x"/><img src=x onerror="alert(1)"><path d="';
+ assert.doesNotMatch(a.icon(probe), /<img|onerror/);
+ assert.match(a.icon('folder'), /<path d="M3 7/);
+ assert.match(a.icon('M5 12.5l4.5 4.5L19 7'), /d="M5 12.5l4.5 4.5L19 7"/, 'paths written in code still work');
+ assert.equal(a.icon('constructor'), a.icon('page'));
+ a.note('bad', 'Evil', { icon: probe, pinned: true, body: 'hi' });
+ a.U.view = 'pages'; a.U.pview = 'grid'; a.U.detail = 'all';
+ assert.doesNotMatch(a.viewPages(), /<img|onerror/);
+ a.U.pview = 'list'; a.U.detail = null;
+ assert.doesNotMatch(a.viewPages(), /<img|onerror/);
 });
