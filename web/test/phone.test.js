@@ -48,6 +48,15 @@ test('the picture has a clear background, and nothing blends or inverts it', () 
  assert.match(css, /@media\(max-width:660px\)\{[^@]*\.landscape\{grid-column:1;[^}]*max-height:56px/);
 });
 
+test('the phone header is a solid bar stuck to the top, so iOS 26 has a colour for the status bar instead of a blur', () => {
+ const block = /@media\(max-width:859px\)\{([^@]*?)\n\}/.exec(css)[1];
+ const top = /\n \.top\{([^}]*)\}/.exec(block)[1];
+ for (const rule of ['position:sticky', 'top:0', 'background-color:var(--bg)', 'width:100vw', 'margin-inline:calc(50% - 50vw)', 'padding:max(6px,env(safe-area-inset-top))']) assert.ok(top.includes(rule), rule);
+ assert.doesNotMatch(top, /backdrop-filter|transparent|opacity/);
+ // the page's top padding moves into the bar, so the bar covers the very top edge
+ assert.match(block, /\n main\{padding-top:0\}/);
+});
+
 test('iPhone sizes: 17pt text, a 49pt tab bar over the home indicator, fields that don\'t zoom', () => {
  assert.match(css, /--dock:calc\(49px \+ max\(env\(safe-area-inset-bottom\),6px\)\)/);
  assert.match(css, /@media\(max-width:600px\)\{\n body\{font-size:17px/);
