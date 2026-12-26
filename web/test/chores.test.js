@@ -260,3 +260,8 @@ test('status keeps a word and a mark without colour, and motion follows the devi
   const css = fs.readFileSync(path.join(__dirname, '../app/app.css'), 'utf8');
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important;transition:none!important\}\}/);
 });
+
+test('on a phone, More leads to Chores', () => {
+  const r = load(['core.js', 'editor.js', 'views1.js', 'views2.js', 'sheets.js', 'actions.js'], ['viewMore'], 'function viewSearch() { return ""; } window.scrollTo = () => {};');
+  assert.match(r.viewMore(), /data-v="chores"[^>]*>.*?Chores/s);
+});
