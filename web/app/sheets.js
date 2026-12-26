@@ -1,7 +1,15 @@
 'use strict';
 /* ================= sheets ================= */
 let sheetFocus = null;
-function openSheet(html) { sheetFocus = document.activeElement; $('sheet-in').innerHTML = '<div class="grab"></div>' + html; $('sheet').classList.add('on'); document.body.style.overflow = 'hidden'; const f = $('sheet-in').querySelector('input[type=text]:not([type=hidden])'); setTimeout(() => (f || $('sheet-title')).focus(), 40); }
+function openSheet(html) {
+ sheetFocus = document.activeElement;
+ $('toast').classList.remove('show');
+ $('sheet-in').innerHTML = '<div class="grab"></div>' + html;
+ $('sheet').classList.add('on');
+ document.body.style.overflow = 'hidden';
+ const f = $('sheet-in').querySelector('input[type=text]');
+ setTimeout(() => (f || $('sheet-title')).focus(), 40);
+}
 function closeSheet() { $('sheet').classList.remove('on'); document.body.style.overflow = ''; U.sheet = null; if (sheetFocus && document.contains(sheetFocus)) sheetFocus.focus({ preventScroll: true }); }
 const shead = t => `<div class="shead"><h1 id="sheet-title" tabindex="-1">${t}</h1><button type="button" class="round" data-act="close" aria-label="Close">${icon('x', 20)}</button></div>`;
 const whoPick = sel => `<div class="field"><span>Who</span><div class="who" role="group" aria-label="Who">${HOME.people.map(p => `<button type="button" class="${pc(p.id)}" data-act="toggle-who" data-id="${esc(p.id)}" aria-pressed="${whoList(sel).includes(p.id)}">${shape(p.id, 18)}${esc(p.name)}</button>`).join('')}</div><input type="hidden" name="who" value="${esc(whoList(sel).join(','))}"></div>`;
@@ -14,9 +22,16 @@ const readNotes = () => { const ed = $('ed-f-notes'); return ed ? edToMd(ed) : '
 const sel = (name, opts, cur) => `<select name="${name}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 const delBtn = id => id ? '<button type="button" class="btn danger" data-act="del-rec">Delete</button>' : '';
 
+function sheetContextNote(r) {
+ U.sheet = { kind: 'context-note', id: r.id };
+ openSheet(`${shead(esc(r.title))}<form data-form="context-note">
+ ${notesField(r.notes, recordName(r) + ' notes')}
+ <div class="btns"><button type="submit" class="btn primary">Save</button>
+ <button type="submit" name="source" class="btn">Save and open ${esc(recordName(r).toLowerCase())}</button></div></form>`);
+}
 function sheetQuick() {
  const q = (act, cls, ic, l) => `<button type="button" class="${cls}" data-act="${act}">${icon(ic)}${l}</button>`;
- openSheet(`${shead('Add')}${captureBox('cap-sheet')}<div class="qa">${q('new-task', 'p4', 'task', 'Task')}${q('new-event', 'p0', 'cal', 'Event')}${q('quick-item', 'p2', 'cart', 'To a list')}${q('new-bill', 'p1', 'bill', 'Bill')}${q('new-routine', 'p2', 'tool', 'House job')}${q('new-project', 'p3', 'project', 'Project')}${q('new-trip', 'p0', 'plane', 'Trip')}${q('new-goal', 'p4', 'goal', 'Goal')}${q('new-meal', 'p3', 'meal', 'Dinner')}${q('new-page', 'p1', 'page', 'Page')}</div>`);
+ openSheet(`${shead('Add')}${captureBox('cap-sheet')}<div class="qa">${q('new-task', 'p4', 'task', 'Task')}${q('new-event', 'p0', 'cal', 'Event')}${q('quick-item', 'p2', 'cart', 'To a list')}${q('new-bill', 'p1', 'bill', 'Bill')}${q('new-routine', 'p2', 'tool', 'House job')}${q('new-project', 'p3', 'project', 'Project')}${q('new-trip', 'p0', 'plane', 'Trip')}${q('new-goal', 'p4', 'goal', 'Goal')}${q('new-habit', 'p2', 'repeat', 'Habit')}${q('new-list', 'p0', 'list', 'List')}${q('new-meal', 'p3', 'meal', 'Dinner')}${q('new-page', 'p1', 'page', 'Note')}</div>`);
 }
 function sheetEvent(id, o = {}) {
  const e = id ? R.get(id) : { title: '', date: o.date || U.calDay || today(), start: '', end: '', who: [], repeat: '', where: '', notes: '', alert: '', links: o.links || [] };
@@ -36,7 +51,7 @@ ${notesField(e.notes)}
 }
 const REPEATS = [['', 'Doesn’t repeat'], ['1 days', 'Every day'], ['1 weeks', 'Every week'], ['2 weeks', 'Every 2 weeks'], ['1 months', 'Every month'], ['3 months', 'Every 3 months'], ['1 years', 'Every year'], ['other', 'Something else…']];
 function sheetTask(id, o = {}) {
- const k = id ? R.get(id) : { title: o.title || '', due: o.due || '', time: '', who: U.who === 'all' ? [me()] : [U.who], project: o.project || U.taskProject || '', notes: '', links: o.links || [] };
+ const k = id ? R.get(id) : { title: o.title || '', due: o.due || '', time: '', who: U.who === 'all' ? [me()] : [U.who], project: o.project || (U.view === 'tasks' ? U.taskProject : '') || '', notes: '', links: o.links || [] };
  U.sheet = { kind: 'task', id };
  openSheet(`${shead(id ? 'Task' : 'New task')}<form data-form="task" autocomplete="off">
 <label class="field"><span>Task</span><input type="text" name="title" value="${esc(k.title)}" maxlength="140" required></label>
@@ -45,7 +60,7 @@ function sheetTask(id, o = {}) {
 <div class="two" id="rep-other"${k.every && !REPEATS.some(([x]) => x === k.every + ' ' + k.unit) ? '' : ' hidden'}><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" inputmode="numeric" value="${esc(k.every || 2)}"></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], k.unit || 'weeks')}</label></div>
 ${waitField(k)}
 ${whoPick(k.who)}
-<label class="field"><span>Project</span>${sel('project', [['', 'No project'], ...projects().filter(p => p.status !== 'Done' || p.id === k.project).map(p => [p.id, p.title])], k.project || '')}</label>
+<label class="field"><span>Project</span>${sel('project', [['', 'No project'], ...[...projects(), ...trips()].filter(p => p.status !== 'Done' || p.id === k.project).map(p => [p.id, p.title])], k.project || '')}</label>
 ${linkField(linksOf(k))}
 ${notesField(k.notes)}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? `<button type="button" class="btn" data-act="task-tick" data-id="${id}" data-close="1">${k.done ? 'Mark not done' : k.every ? 'Done this time' : 'Mark done'}</button>` : ''}${delBtn(id)}</div>${id && k.createdBy ? `<p class="note">Added by ${esc(pName(k.createdBy))}${k.done && k.doneBy ? ' · done by ' + esc(pName(k.doneBy)) : k.every && k.lastDone ? ' · last done ' + esc(shortDate(k.lastDone)) + (k.lastBy ? ' by ' + esc(pName(k.lastBy)) : '') : ''}</p>` : ''}</form>`);
@@ -59,12 +74,12 @@ function waitField(k) {
 <p class="note late" id="wait-warn" style="margin-top:6px"${warn ? '' : ' hidden'}>${esc(warn)}</p>
 <p class="note" style="margin-top:6px">${on ? `It comes back with “Follow up with ${esc(k.waitOn)}” on that date.` : 'It leaves your open tasks and comes back on the follow-up date.'}</p>${on ? `<div class="minis"><button type="button" class="mini" data-act="wait-stop" data-id="${k.id}">Stop waiting</button></div>` : ''}</details>`;
 }
-function sheetGoal(id) {
- const g = id ? R.get(id) : { title: '', category: U.lastArea || 'Health', who: U.who === 'all' ? [] : [U.who], status: 'Planned', due: '', start: '', cadence: '', target: '', progress: 0, notes: '', priority: 'Medium', links: [] };
+function sheetGoal(id, habit = false) {
+ const g = id ? R.get(id) : { title: '', category: U.lastArea || 'Health', who: U.who === 'all' ? [] : [U.who], status: 'Planned', due: '', start: '', cadence: habit ? 'Daily' : '', target: '', progress: 0, notes: '', priority: 'Medium', links: [] };
  U.sheet = { kind: 'goal', id };
  const areas = [...new Set([...Object.keys(AREAS), ...goals().map(x => x.category).filter(Boolean)])];
- openSheet(`${shead(id ? 'Goal' : 'New goal')}<form data-form="goal" autocomplete="off">
-<label class="field"><span>Goal</span><input type="text" name="title" value="${esc(g.title)}" maxlength="120" required></label>
+ openSheet(`${shead(g.cadence ? (id ? 'Habit' : 'New habit') : (id ? 'Goal' : 'New goal'))}<form data-form="goal" autocomplete="off">
+<label class="field"><span>${g.cadence ? 'Habit' : 'Goal'}</span><input type="text" name="title" value="${esc(g.title)}" maxlength="120" required></label>
 <div class="two"><label class="field"><span>Area</span>${sel('category', areas.map(a => [a, a]), g.category)}</label><label class="field"><span>Status</span>${sel('status', STATUS.map(s => [s, s]), g.status || 'Planned')}</label></div>
 ${whoPick(g.who)}
 <div class="two"><label class="field"><span>Repeats</span>${sel('cadence', CAD.map(c => [c, c || 'One-time goal']), g.cadence || '')}</label><label class="field"><span>Priority</span>${sel('priority', ['Urgent', 'High', 'Medium', 'Low'].map(s => [s, s]), g.priority || 'Medium')}</label></div>
@@ -107,17 +122,17 @@ function sheetItem(id, listId) {
 <div class="two"><label class="field"><span>List</span>${sel('list', lists().map(x => [x.id, x.title]), i.list)}</label>${isGroceryList(l) || (!id && !isPlainList(l)) ? `<label class="field"><span>Aisle</span>${sel('section', [['', 'Guess for me'], ...SECTIONS.map(s => [s, s])], i.section || '')}</label>` : ''}</div>
 <div class="btns"><button type="submit" class="btn primary">${id ? 'Save' : 'Add'}</button>${id ? '<button type="button" class="btn" data-act="item-to-task">Make it a task</button>' : ''}${delBtn(id)}</div></form>`);
 }
-function sheetList(id) {
- const l = id ? R.get(id) : { title: '', kind: '' };
- U.sheet = { kind: 'list', id };
- openSheet(`${shead(id ? 'List settings' : 'New list')}<form data-form="list" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="title" value="${esc(l.title)}" maxlength="40" required placeholder="Groceries, Hardware store…"></label>
-<label class="field"><span>Kind</span>${sel('kind', [['check', 'Checklist'], ['plain', 'Simple list, no checkboxes'], ['grocery', 'Grocery store, sorted by aisle']], l.kind || (isGroceryList(l) ? 'grocery' : 'check'))}</label>
+function sheetList(id, shopping = false) {
+ const l = id ? R.get(id) : { title: shopping ? 'Groceries' : '', kind: shopping ? 'grocery' : '' };
+ U.sheet = { kind: 'list', id, shopping };
+ openSheet(`${shead(id ? 'List settings' : shopping ? 'New shopping list' : 'New list')}<form data-form="list" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="title" value="${esc(l.title)}" maxlength="40" required placeholder="Groceries, Hardware store…"></label>
+<label class="field"><span>Kind</span>${sel('kind', [['check', 'Checklist'], ['plain', 'Simple list, no checkboxes'], ['grocery', 'Shopping list, sorted by aisle']], l.kind || (isGroceryList(l) ? 'grocery' : 'check'))}</label>
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? '<button type="button" class="btn danger" data-act="del-list">Delete list</button>' : ''}</div></form>`);
 }
 function sheetRoutine(id, o = {}) {
  const r = id ? R.get(id) : { title: o.title || '', every: o.every || 3, unit: o.unit || 'months', next: today(), who: [], area: o.area || '', effort: o.effort || '', notes: '', links: [] };
  U.sheet = { kind: 'routine', id };
- openSheet(`${shead(id ? 'House job' : o.chore ? 'New chore' : 'New house job')}<form data-form="routine" autocomplete="off">
+ openSheet(`${shead(id ? 'House job' : 'New house job')}<form data-form="routine" autocomplete="off">
 <label class="field"><span>Job</span><input type="text" name="title" value="${esc(r.title)}" maxlength="100" required placeholder="Replace HVAC filter"></label>
 <div class="two"><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" value="${esc(r.every)}" required></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], r.unit)}</label></div>
 <div class="two"><label class="field"><span>Next due</span><input type="date" name="next" value="${esc(r.next || '')}" required></label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(r.area || '')}" maxlength="40" placeholder="Kitchen, outside…" list="rooms"></label></div>
@@ -174,7 +189,7 @@ function sheetProject(id) {
 <label class="field"><span>Project</span><input type="text" name="title" value="${esc(p.title)}" maxlength="100" required placeholder="Paint the fence"></label>
 <div class="two"><label class="field"><span>Status</span>${sel('status', PSTATUS.map(s => [s, s]), p.status || 'Planning')}</label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(p.area || '')}" maxlength="40"></label></div>
 <div class="two"><label class="field"><span>Start</span><input type="date" name="start" value="${esc(p.start || '')}"></label><label class="field"><span>Finish by</span><input type="date" name="due" value="${esc(p.due || '')}"></label></div>
-<label class="field"><span>Budget</span><input type="text" name="budget" inputmode="decimal" value="${p.budget ? esc((p.budget / 100).toFixed(0)) : ''}" placeholder="$"></label>
+<label class="field"><span>Budget</span><input type="text" name="budget" inputmode="decimal" value="${p.budget ? esc((p.budget / 100).toFixed(2)) : ''}" placeholder="$"></label>
 ${whoPick(p.who)}
 ${id ? '' : linkField([])}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${delBtn(id)}</div></form>`);
@@ -186,6 +201,7 @@ function sheetTrip(id) {
 <label class="field"><span>Trip</span><input type="text" name="title" value="${esc(t.title)}" maxlength="100" required></label>
 <div class="two"><label class="field"><span>Leave</span><input type="date" name="start" value="${esc(t.start || '')}"></label><label class="field"><span>Back</span><input type="date" name="end" value="${esc(t.end || '')}"></label></div>
 <label class="field"><span>Where</span><input type="text" name="where" value="${esc(t.where || '')}" maxlength="100"></label>
+<label class="field"><span>Budget</span><input type="text" name="budget" inputmode="decimal" value="${t.budget ? esc((t.budget / 100).toFixed(2)) : ''}" placeholder="$"></label>
 ${whoPick(t.who)}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${delBtn(id)}</div></form>`);
 }
@@ -203,7 +219,7 @@ function drawPicker() {
  const types = LINKABLE.filter(k => of(k).length);
  $('pickt').innerHTML = `<button type="button" data-act="pick-type" data-id="" aria-pressed="${!tf}">All</button>` + types.map(k => `<button type="button" data-act="pick-type" data-id="${k}" aria-pressed="${tf === k}">${tName(k)}s</button>`).join('');
  const rs = [...R.values()].filter(r => LINKABLE.includes(r.type) && !ex.has(r.id) && (!tf || r.type === tf) && (!q || String(r.title || '').toLowerCase().includes(q))).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 40);
- $('picklist').innerHTML = rs.length ? rs.map(r => `<button type="button" class="pick ${tCls(r)}" data-act="pick-one" data-id="${r.id}"><span class="ic">${icon(tIcon(r.type))}</span><span><b>${esc(r.title || 'Untitled')}</b><small>${esc(tName(r.type))} · ${esc(subOf(r))}</small></span></button>`).join('') : '<p class="empty" style="margin-top:12px">Nothing matches.</p>';
+ $('picklist').innerHTML = rs.length ? rs.map(r => `<button type="button" class="pick ${tCls(r)}" data-act="pick-one" data-id="${r.id}"><span class="ic">${icon(tIcon(r.type))}</span><span><b>${esc(r.title || 'Untitled')}</b><small>${esc(recordName(r))} · ${esc(subOf(r))}</small></span></button>`).join('') : '<p class="empty" style="margin-top:12px">Nothing matches.</p>';
 }
 const closePicker = () => { $('picker').classList.remove('on'); pickCb = null; };
 
@@ -265,7 +281,7 @@ function buildIcs(o) {
   if (e.start) L.push('DTSTART:' + dt(e.date, e.start), 'DTEND:' + dt(e.date, e.end && e.end > e.start ? e.end : addMin(e.start, 60))); else L.push('DTSTART;VALUE=DATE:' + dt(e.date), 'DTEND;VALUE=DATE:' + dt(addDays(e.date, 1)));
   if (e.repeat && RR[e.repeat]) L.push('RRULE:' + RR[e.repeat] + (e.until ? ';UNTIL=' + dt(e.until) : ''));
   if (e.where) L.push('LOCATION:' + ie(e.where));
-  L.push('DESCRIPTION:' + ie([whoText(e.who), related(e).map(r => tName(r.type) + ': ' + r.title).join('\n'), e.notes].filter(Boolean).join('\n')));
+  L.push('DESCRIPTION:' + ie([whoText(e.who), related(e).map(r => recordName(r) + ': ' + r.title).join('\n'), e.notes].filter(Boolean).join('\n')));
   const a = e.alert === 'none' ? null : e.alert !== '' && e.alert != null ? e.alert : e.start ? o.ev : null;
   if (a && a !== 'none') L.push(...alarm(':-PT' + (+a) + 'M', e.title));
   L.push('END:VEVENT');
@@ -335,4 +351,4 @@ document.addEventListener('change', e => {
  if (e.target.name === 'kind' && f && f.dataset.form === 'list') f.dataset.chosen = '1';
 });
 // A new list called "Groceries" starts as a grocery list, unless its kind was chosen already.
-document.addEventListener('input', e => { const f = e.target.form; if (e.target.name === 'title' && f && f.dataset.form === 'list' && !U.sheet.id && !f.dataset.chosen) f.kind.value = groceryName(e.target.value) ? 'grocery' : 'check'; });
+document.addEventListener('input', e => { const f = e.target.form; if (e.target.name === 'title' && f && f.dataset.form === 'list' && !U.sheet.id && !U.sheet.shopping && !f.dataset.chosen) f.kind.value = groceryName(e.target.value) ? 'grocery' : 'check'; });

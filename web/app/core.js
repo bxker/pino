@@ -24,6 +24,8 @@ const qRange = (y, q) => [`${y}-${pad(q * 3 - 2)}-01`, ymd(new Date(y, q * 3, 0)
 
 /* ================= icons ================= */
 const I = {
+ chevron: 'M9 6l6 6-6 6', arrow: 'M4 12h16m-6-6 6 6-6 6', enter: 'M20 5v8H4m5-5-5 5 5 5',
+ pin: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  today: 'M12 3v2M12 19v2M5 12H3M21 12h-2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8z',
  cal: 'M4 6h16v14H4z M4 10h16 M9 3v4 M15 3v4', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
  task: 'M9 12l2 2 4-4 M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z',
@@ -52,7 +54,7 @@ const I = {
  can: 'M7 5h10v14H7z M7 9h10 M7 15h10', clock: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 7v5l3 2', photo: 'M4 6h16v13H4z M8 11a2 2 0 1 0 0-4 M4 17l5-5 4 4 3-3 4 4',
  broom: 'M15 3l-4 8 M7 11h8l1.5 10h-11z M10 15v6 M13 15v6', snooze: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M9 9h6l-6 6h6', undo: 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3'
 };
-const icon = (k, sz) => `<svg viewBox="0 0 24 24"${sz ? ` width="${sz}" height="${sz}"` : ''} fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k] || k}"/></svg>`;
+const icon = (k, sz) => `<svg viewBox="0 0 24 24"${sz ? ` width="${sz}" height="${sz}"` : ''} fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k] || k}"/></svg>`;
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
 const SHAPES = ['M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20z', 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z', 'M12 2.5c.6 0 1.1.3 1.4.8l8.3 15.2c.6 1.1-.2 2.5-1.4 2.5H3.7c-1.2 0-2-1.4-1.4-2.5l8.3-15.2c.3-.5.8-.8 1.4-.8z', 'M12 2a5 5 0 0 1 5 5a5 5 0 0 1 0 10a5 5 0 0 1-10 0a5 5 0 0 1 0-10a5 5 0 0 1 5-5z', 'M12 2l3 7h7l-5.5 4.5 2 7.5L12 17l-6.5 4 2-7.5L2 9h7z'];
 const COLOR_NAMES = ['aqua circle', 'orange square', 'green triangle', 'yellow flower', 'blue star'];
@@ -64,8 +66,9 @@ const areaIcon = a => (AREAS[a] || [0, 'goal'])[1];
 const STATUS = ['Backlog', 'Planned', 'In progress', 'Done'];
 const PSTATUS = ['Idea', 'Planning', 'In progress', 'On hold', 'Done'];
 const CAD = ['', 'Daily', 'Weekly', 'Biweekly', 'Monthly', 'Quarterly'];
-const TYPE = { task: ['Task', 'task', 'p4'], event: ['Event', 'cal', 'p0'], item: ['List item', 'cart', 'p2'], list: ['List', 'list', 'p2'], goal: ['Goal', 'goal', 'p4'], meal: ['Dinner', 'meal', 'p3'], page: ['Page', 'page', 'p1'], routine: ['House job', 'tool', 'p2'], bill: ['Bill', 'bill', 'p1'], project: ['Project', 'project', 'p3'], trip: ['Trip', 'plane', 'p0'], pack: ['Packing item', 'pack', 'p0'], recipe: ['Recipe', 'recipe', 'p3'] };
+const TYPE = { task: ['Task', 'task', 'p4'], event: ['Event', 'cal', 'p0'], item: ['List item', 'cart', 'p2'], list: ['List', 'list', 'p2'], goal: ['Goal', 'goal', 'p4'], meal: ['Dinner', 'meal', 'p3'], page: ['Note', 'page', 'p1'], routine: ['House job', 'tool', 'p2'], bill: ['Bill', 'bill', 'p1'], project: ['Project', 'project', 'p3'], trip: ['Trip', 'plane', 'p0'], pack: ['Packing item', 'pack', 'p0'], recipe: ['Recipe', 'recipe', 'p3'] };
 const tName = k => (TYPE[k] || ['Item'])[0];
+const recordName = r => r.type === 'goal' && r.cadence ? 'Habit' : tName(r.type);
 const tIcon = k => (TYPE[k] || [0, 'page'])[1];
 const tCls = r => r.type === 'goal' ? areaCls(r.category) : (TYPE[r.type] || [0, 0, 'pn'])[2];
 const LINKABLE = ['task', 'event', 'goal', 'project', 'trip', 'bill', 'routine', 'page', 'recipe', 'list', 'meal'];
@@ -195,7 +198,8 @@ const isEveryone = w => whoList(w).length >= HOME.people.length;
 const whoCls = w => { const l = whoList(w); return l.length === 1 ? pc(l[0]) : 'pn'; };
 const whoText = w => isEveryone(w) && HOME.people.length > 1 ? (HOME.people.length > 2 ? 'Everyone' : 'Both of us') : whoList(w).map(id => id === me() && ME ? 'You' : pName(id)).join(' & ');
 const shapes = (w, sz) => whoList(w).map(id => shape(id, sz)).join('');
-const forF = r => U.who === 'all' || whoList(r.who).includes(U.who);
+const forWho = (r, who) => who === 'all' || whoList(r.who).includes(who);
+const forF = r => forWho(r, U.who);
 
 /* ================= queries ================= */
 const of = t => { const out = []; for (const r of R.values()) if (r.type === t) out.push(r); return out; };
@@ -215,7 +219,12 @@ const trips = () => of('trip').sort((a, b) => (a.start || '9').localeCompare(b.s
 // Lists from before there was a choice have no kind, and go by their name.
 const groceryName = t => /groc|food|super|market|costco/i.test(t || '');
 const isGroceryList = l => !!l && !isPlainList(l) && (l.kind === 'grocery' || (!l.kind && groceryName(l.title)));
-const groceryList = () => lists().find(isGroceryList) || lists().find(l => !isPlainList(l));
+const shoppingLists = () => lists().filter(isGroceryList);
+function groceryList() {
+ const shopping = shoppingLists();
+ return shopping.find(l => l.id === U.shoppingId) || shopping[0] || lists().find(l => !isPlainList(l));
+}
+const unshoppedMeals = base => of('meal').filter(m => m.date >= base && m.date < addDays(base, 7) && !m.shopped && /[^,\s]/.test(m.ingredients || ''));
 function eventOn(e, day) {
  if (!e.date) return false;
  if (e.date === day) return true;
@@ -229,15 +238,15 @@ function eventOn(e, day) {
 const taskLate = t => (!t.done && !!t.due && t.due < today()) || waitLate(t);
 const routineLate = r => r.next && r.next < today();
 const billLate = b => !b.paidFor && b.due && b.due < today() && !b.autopay;
-function itemsOn(day) {
+function itemsOn(day, who = U.who) {
  const out = [], t = today();
- for (const e of of('event')) if (eventOn(e, day) && forF(e)) out.push({ k: 'event', r: e, t: e.start || '', title: e.title, who: e.who });
- for (const k of tasks()) if (!k.done && k.due === day && forF(k)) out.push({ k: 'task', r: k, t: k.time || '97', title: k.title, who: k.who });
- for (const r of routines()) if (r.next === day && forF(r)) out.push({ k: 'routine', r, t: '96', title: r.title, who: r.who });
- for (const b of bills()) if (b.due === day && forF(b)) out.push({ k: 'bill', r: b, t: '95', title: b.title, who: b.who });
- for (const g of goals()) if (!g.cadence && g.due === day && g.status !== 'Done' && forF(g)) out.push({ k: 'goal', r: g, t: '98', title: g.title, who: g.who });
- for (const m of of('meal')) if (m.date === day && (U.who === 'all' || !m.cook || m.cook === U.who)) out.push({ k: 'meal', r: m, t: '18:30z', title: m.title, who: m.cook ? [m.cook] : [] });
- for (const tr of trips()) if (tr.start && tr.start <= day && day <= (tr.end || tr.start) && forF(tr)) out.push({ k: 'trip', r: tr, t: '00', title: tr.title, who: tr.who });
+ for (const e of of('event')) if (eventOn(e, day) && forWho(e, who)) out.push({ k: 'event', r: e, t: e.start || '', title: e.title, who: e.who });
+ for (const k of tasks()) if (!k.done && k.due === day && forWho(k, who)) out.push({ k: 'task', r: k, t: k.time || '97', title: k.title, who: k.who });
+ for (const r of routines()) if (r.next === day && forWho(r, who)) out.push({ k: 'routine', r, t: '96', title: r.title, who: r.who });
+ for (const b of bills()) if (b.due === day && forWho(b, who)) out.push({ k: 'bill', r: b, t: '95', title: b.title, who: b.who });
+ for (const g of goals()) if (!g.cadence && g.due === day && g.status !== 'Done' && forWho(g, who)) out.push({ k: 'goal', r: g, t: '98', title: g.title, who: g.who });
+ for (const m of of('meal')) if (m.date === day && (who === 'all' || !m.cook || m.cook === who)) out.push({ k: 'meal', r: m, t: '18:30z', title: m.title, who: m.cook ? [m.cook] : [] });
+ for (const tr of trips()) if (tr.start && tr.start <= day && day <= (tr.end || tr.start) && forWho(tr, who)) out.push({ k: 'trip', r: tr, t: '00', title: tr.title, who: tr.who });
  return out.sort((a, b) => a.t.localeCompare(b.t));
 }
 
@@ -255,7 +264,7 @@ function subOf(r) {
  if (r.type === 'task') return r.done ? 'Done' : r.due ? 'Due ' + dayLabel(r.due) + (r.every ? ' · ' + everyText(r) : '') : 'Task';
  if (r.type === 'bill') return money(r.amount) + (r.due ? ' · due ' + dayLabel(r.due) : '');
  if (r.type === 'routine') return 'Every ' + r.every + ' ' + r.unit + (r.next ? ' · next ' + dayLabel(r.next) : '');
- if (r.type === 'goal') return r.category || 'Goal';
+ if (r.type === 'goal') return r.category || recordName(r);
  if (r.type === 'trip') return r.start ? shortDate(r.start) : 'Trip';
  if (r.type === 'project') return r.status || 'Project';
  return tName(r.type);
@@ -264,9 +273,9 @@ function chip(r, removable) {
  return `<span class="lchip ${tCls(r)}"><button type="button" class="lbtn" data-act="open-rec" data-id="${r.id}">${icon(tIcon(r.type))}<span>${esc(r.title || 'Untitled')}</span></button>${removable ? `<button type="button" class="rm" data-act="unlink" data-id="${r.id}" aria-label="Remove link to ${esc(r.title)}">${icon('x', 14)}</button>` : ''}</span>`;
 }
 function linksBlock(r, title) {
- const out = linksOf(r).map(id => R.get(id)), back = backlinks(r.id).filter(b => !linksOf(r).includes(b.id) && !(r.type === 'project' && b.type === 'task' && b.project === r.id) && !(r.type === 'trip' && (b.type === 'pack' || b.trip === r.id)));
+ const out = linksOf(r).map(id => R.get(id)), back = backlinks(r.id).filter(b => !linksOf(r).includes(b.id) && !(['project', 'trip'].includes(r.type) && b.type === 'task' && b.project === r.id) && !(r.type === 'trip' && (b.type === 'pack' || b.trip === r.id)));
  return `<h2><span>${title || 'Linked'}</span><button type="button" class="linkish" data-act="pick-link" data-id="${r.id}">${icon('link', 16)} Link something</button></h2>
-<div class="links" data-linkbox="${r.id}">${out.map(x => chip(x, true)).join('')}${back.map(x => chip(x, false)).join('')}${!out.length && !back.length ? '<p class="note" style="margin:0">Nothing linked yet. Link events, tasks, bills, pages and more so they show up together.</p>' : ''}</div>`;
+<div class="links" data-linkbox="${r.id}">${out.map(x => chip(x, true)).join('')}${back.map(x => chip(x, false)).join('')}${!out.length && !back.length ? '<p class="note" style="margin:0">Nothing linked yet. Link events, tasks, bills, notes and more so they show up together.</p>' : ''}</div>`;
 }
 const linkBadge = r => { const n = related(r).length; return n ? `<span class="lk">${icon('link')}${n}</span>` : ''; };
 
@@ -501,9 +510,9 @@ const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === '
 
 /* ================= ui state ================= */
 const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more', 'search'];
-const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all', houseTab: 'jobs', choreMin: 10, choreQuick: false };
-try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
-const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
+const U = { view: 'today', who: 'all', calDay: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, resetStep: 0, actWho: 'all', houseTab: 'jobs', choreMin: 10, choreQuick: false };
+try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'shoppingId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
+const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, shoppingId: U.shoppingId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
 
 /* ================= theme (per device) ================= */
 let THEME = 'auto';

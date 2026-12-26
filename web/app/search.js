@@ -44,12 +44,12 @@ function snippet(s, words) {
  return (from ? '…' : '') + markWords(cs.slice(from, from + 140).join(''), words) + (from + 140 < cs.length ? '…' : '');
 }
 function whereIs(r) {
- const inside = R.get(r.type === 'item' ? r.list : r.type === 'pack' ? r.trip : r.project), sub = subOf(r), name = tName(r.type);
+ const inside = R.get(r.type === 'item' ? r.list : r.type === 'pack' ? r.trip : r.project), sub = subOf(r), name = recordName(r);
  return [name, sub !== name && sub, inside && 'in ' + inside.title, (r.type === 'item' || r.type === 'pack') && r.done && !isPlainList(inside) && 'done'].filter(Boolean).join(' · ');
 }
 const SEARCH_MAX = 50;
 function searchResults() {
- const q = (U.sq || '').trim(); if (!q) return '<p class="note">Finds tasks, events, lists, pages, bills, trips, recipes and everything else in this household.</p>';
+ const q = (U.sq || '').trim(); if (!q) return '<p class="note">Finds tasks, events, lists, notes, bills, trips, recipes and everything else in this household.</p>';
  const words = foldText(q).split(/\s+/).filter(Boolean), found = searchAll(q);
  if (!found.length) return `<p class="empty" role="status">Nothing found for “${esc(q)}”.</p>`;
  return `<p class="note" role="status">${found.length > SEARCH_MAX ? `The first ${SEARCH_MAX} of ${found.length}. Add a word to narrow it down.` : found.length === 1 ? '1 result' : found.length + ' results'}</p><ul class="cards">${found.slice(0, SEARCH_MAX).map(({ r, title, text }) => `<li class="card hit ${tCls(r)}"><span class="kind">${icon(tIcon(r.type))}</span><button type="button" class="body" data-act="open-rec" data-id="${esc(r.id)}"><span class="ttl" dir="auto">${markWords(title || 'Untitled', words)}</span><span class="sub">${esc(whereIs(r))}</span>${text ? `<span class="snip" dir="auto">${snippet(text, words)}</span>` : ''}</button></li>`).join('')}</ul>`;

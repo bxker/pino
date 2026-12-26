@@ -139,7 +139,7 @@ test('the card says whose turn it is, who is doing it and who is next, and nothi
   ui.setHome(people(['ana', 'ben', 'cy']));
   const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const r = job({ next: '2099-01-04', turns: ['ana', 'ben'], who: ['ben'] });
-  assert.match(text(ui.card({ k: 'routine', r })), /Ben’s turn · then Ana · every 1 weeks/);
+  assert.match(text(ui.card({ k: 'routine', r })), /Ben’s turn · then Ana · every week/);
   const swapped = job({ next: '2099-01-04', turns: ['ana', 'ben'], who: ['ben'], turnOf: 'ana', trades: [{ a: 'ana', b: 'ben', open: true }] });
   assert.match(text(ui.card({ k: 'routine', r: swapped })), /Ben is doing Ana’s turn, swapped · then Ana in place of Ben · every/);
   const payback = job({ next: '2099-01-04', turns: ['ana', 'ben', 'cy'], who: ['ana'], turnOf: 'ben' });
