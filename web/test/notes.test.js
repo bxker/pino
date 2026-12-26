@@ -8,7 +8,7 @@ const same = (x, y, m) => assert.deepEqual(JSON.parse(JSON.stringify(x)), y, m);
 function app() {
  const a = load(['core.js', 'editor.js', 'views1.js', 'views2.js', 'notes.js', 'sheets.js', 'actions.js'],
   ['viewPages', 'act', 'folders', 'folderOf', 'folderPath', 'parentOf', 'canNest', 'nestFolder', 'moveNote', 'deleteFolder',
-   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages'],
+   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'setDB: d => { DB = d; }'],
   'function viewSearch() { return ""; } window.scrollTo = () => {}; const HOME_ = () => HOME;');
  a.setHome({ name: 'Our home', people: [{ id: 'ana', name: 'Ana', c: 1 }] });
  a.setMe('ana');
@@ -20,21 +20,40 @@ function app() {
  return a;
 }
 
-test('Folders kept in the household settings become folder items once, with the same ids', () => {
+test('Folders kept in the household settings become folder items once, with the same ids', async () => {
  const a = app();
  a.setHome({ ...a.HOME_(), folders: [{ id: 'fd_house', name: 'House' }, { id: 'fd_kids', name: 'Kids' }] });
  a.note('n1', 'Paint colours', { folder: 'fd_house' });
  // Until they move, they still count, so nothing looks lost.
  same(a.folders().map(f => f.title), ['House', 'Kids']);
  assert.equal(a.folderOf(a.R.get('n1')), 'fd_house');
- assert.equal(a.migrateFolders(), true);
+ assert.equal(await a.migrateFolders(), true);
  assert.equal(a.R.get('fd_house').type, 'folder');
  assert.equal(a.R.get('fd_house').title, 'House');
  assert.equal(a.R.get('fd_house').parent, '');
  assert.equal(a.HOME_().folders, undefined);
  assert.equal(a.folderOf(a.R.get('n1')), 'fd_house');
- assert.equal(a.migrateFolders(), false);
+ assert.equal(await a.migrateFolders(), false);
  assert.equal(a.folders().length, 2);
+});
+
+test('If a folder item doesn’t save, the copy in the settings stays, and the next try finishes', async () => {
+ const a = app(), failing = new Set(['items/fd_kids']), wrote = [];
+ a.setDB({ doc: path => ({ set: data => { wrote.push(path); return failing.has(path) ? Promise.reject({ code: 'unavailable' }) : Promise.resolve(); } }) });
+ a.setHome({ ...a.HOME_(), folders: [{ id: 'fd_house', name: 'House' }, { id: 'fd_kids', name: 'Kids' }] });
+ a.note('n1', 'Spelling list', { folder: 'fd_kids' });
+ assert.equal(await a.migrateFolders(), false);
+ assert.equal(a.HOME_().folders.length, 2, 'the settings keep both');
+ assert.ok(!wrote.includes('home/settings'));
+ assert.equal(a.folderOf(a.R.get('n1')), 'fd_kids', 'the note stays in its folder');
+ // The next run saves both again, even the one the device already has, then lets the copy go.
+ failing.clear(); wrote.length = 0;
+ assert.equal(await a.migrateFolders(), true);
+ assert.ok(wrote.includes('items/fd_house') && wrote.includes('items/fd_kids'));
+ await new Promise(r => setImmediate(r));
+ assert.ok(wrote.includes('home/settings'));
+ assert.equal(a.HOME_().folders, undefined);
+ assert.equal(a.folderOf(a.R.get('n1')), 'fd_kids');
 });
 
 test('Folders nest three deep, never inside themselves', () => {
@@ -54,6 +73,35 @@ test('Folders nest three deep, never inside themselves', () => {
  a.folder('x', 'X', 'y'); a.folder('y', 'Y', 'x');
  assert.equal(a.parentOf(a.R.get('lost')), '');
  assert.equal(a.parentOf(a.R.get('x')), '');
+ assert.equal(a.parentOf(a.R.get('y')), '');
+});
+
+test('Two devices nesting at once can’t make a fourth level: that folder shows at the top', () => {
+ const a = app();
+ a.folder('a1', 'A'); a.folder('b1', 'B', 'a1'); a.folder('c1', 'C', 'b1');
+ a.folder('d1', 'D'); a.folder('e1', 'E', 'd1');
+ // One device put D inside C while the other kept C three deep: D would be a fourth level.
+ a.R.set('d1', { ...a.R.get('d1'), parent: 'c1' });
+ assert.equal(a.parentOf(a.R.get('d1')), '');
+ assert.equal(a.parentOf(a.R.get('e1')), 'd1');
+ same(a.folderPath('e1').map(f => f.title), ['D', 'E']);
+ assert.equal(Math.max(...a.folders().map(f => a.folderPath(f.id).length)), 3);
+});
+
+test('Dropping a note or a folder on a folder moves it', () => {
+ const a = app();
+ a.folder('h', 'Household'); a.folder('k', 'Kids'); a.note('n1', 'Dishwasher', {});
+ const drop = (id, to) => a.fire('drop', { preventDefault() {}, target: { closest: sel => sel === '[data-ndrop]' ? { dataset: { ndrop: to }, classList: { remove() {} } } : null }, dataTransfer: { getData: t => t === 'application/x-vesta-note' ? id : '' } });
+ drop('n1', 'h');
+ assert.equal(a.R.get('n1').folder, 'h');
+ drop('n1', 'none');
+ assert.equal(a.R.get('n1').folder, '');
+ drop('k', 'h');
+ assert.equal(a.R.get('k').parent, 'h');
+ drop('h', 'k');
+ assert.equal(a.R.get('h').parent, '', 'not inside its own subfolder');
+ drop('n1', 'attached');
+ assert.equal(a.R.get('n1').folder, '');
 });
 
 test('Deleting a folder moves what was in it up one level, and undo puts it back', () => {

@@ -75,6 +75,7 @@ const LINKABLE = ['task', 'event', 'goal', 'project', 'trip', 'bill', 'routine',
 
 /* ================= store ================= */
 const R = new Map();
+let lastSave = Promise.resolve(); // the newest put()'s write, for a caller that must know it landed (notes.js)
 let HOME = { name: 'Our home', people: [{ id: 'p1', name: 'Person 1', c: 2 }, { id: 'p2', name: 'Person 2', c: 0 }] };
 let homeSaved = false; // home/settings exists in the store (until then HOME is the default above)
 const LOGS = new Map();
@@ -101,7 +102,7 @@ function put(rec, verb, detail) {
  R.set(rec.id, rec);
  if (verb !== false) logAct(verb || (prev ? 'edited' : 'added'), rec, detail);
  render();
- if (DB) enqueue('items/' + rec.id, () => DB.doc('items/' + rec.id).set(clean(rec))).catch(writeErr); else saveLocal();
+ if (DB) (lastSave = enqueue('items/' + rec.id, () => DB.doc('items/' + rec.id).set(clean(rec)))).catch(writeErr); else { saveLocal(); lastSave = Promise.resolve(); }
  return rec;
 }
 function patch(id, ch, verb, detail) { const r = R.get(id); if (r) return put({ ...r, ...ch }, verb, detail); }

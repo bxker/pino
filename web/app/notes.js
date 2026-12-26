@@ -66,12 +66,16 @@ function folders() {
  return out.sort(byTitle);
 }
 const folderById = id => folders().find(f => f.id === id);
-// A parent that no longer exists, or that would make a loop, counts as the top.
+// A parent that no longer exists, or that would make a loop, counts as the top. So does one
+// that would put this folder a fourth level down, which two devices nesting at once can do.
 function parentOf(f, all = folders()) {
  const seen = new Set([f.id]); let p = f.parent;
- while (p) { if (seen.has(p)) return ''; seen.add(p); const x = all.find(y => y.id === p); if (!x) return ''; p = x.parent; }
- return all.some(y => y.id === f.parent) ? f.parent : '';
+ while (p) { if (seen.has(p)) return ''; seen.add(p); const x = all.find(y => y.id === p); if (!x) break; p = x.parent; }
+ const par = f.parent && all.find(y => y.id === f.parent);
+ return par && levelOf(par, all) < FOLDER_DEPTH ? par.id : '';
 }
+// 1 at the top. parentOf has already ruled out loops, so this ends.
+function levelOf(f, all = folders()) { const p = parentOf(f, all); return p ? 1 + levelOf(all.find(y => y.id === p), all) : 1; }
 const kidsOf = (pid, all = folders()) => all.filter(f => parentOf(f, all) === pid);
 function folderPath(id, all = folders()) {
  const out = []; let f = all.find(x => x.id === id);
@@ -92,16 +96,30 @@ function canNest(id, into, all = folders()) {
 const folderOf = (p, all = folders()) => (p.folder && all.some(f => f.id === p.folder) ? p.folder : '');
 // Turns folders kept in home/settings into folder items, once, with the same ids, so notes stay in
 // them. Imports of older backups put folders there too, and come through here.
+// The copy in home/settings goes only once every folder item has been saved, so a write that
+// fails, or the app closing first, loses nothing: until then folders() still shows that copy.
+// Each run saves every folder again, since one written before may never have reached the server.
+let migrating = null, migrateFailed = 0;
 function migrateFolders() {
- if (readOnly || !(HOME.folders || []).length) return false;
- for (const f of HOME.folders) if (f && f.id && !R.has(f.id)) put({ id: f.id, type: 'folder', title: String(f.name || f.title || 'Folder').slice(0, 40), parent: '' }, false);
- const h = JSON.parse(JSON.stringify(HOME)); delete h.folders; saveHome(h);
- return true;
+ if (migrating) return migrating;
+ if (readOnly || !(HOME.folders || []).length) return Promise.resolve(false);
+ const saves = HOME.folders.filter(f => f && f.id).map(f => {
+  const r = R.get(f.id);
+  put(r && r.type === 'folder' ? r : { id: f.id, type: 'folder', title: String(f.name || f.title || 'Folder').slice(0, 40), parent: '' }, false);
+  return lastSave;
+ });
+ migrating = Promise.all(saves).then(() => {
+  migrating = null;
+  if ((HOME.folders || []).length) { const h = JSON.parse(JSON.stringify(HOME)); delete h.folders; saveHome(h); }
+  return true;
+ }, () => { migrating = null; migrateFailed = Date.now(); return false; });
+ return migrating;
 }
-// After the screen is drawn, since saving draws it again.
+// After the screen is drawn, since saving draws it again. After a failed try, wait five minutes:
+// a failed write draws the screen again, which would otherwise try again at once.
 let movingFolders = false;
 function moveFolders() {
- if (movingFolders || readOnly || !loaded || !(HOME.folders || []).length) return;
+ if (movingFolders || migrating || readOnly || !loaded || !(HOME.folders || []).length || Date.now() - migrateFailed < 5 * 60e3) return;
  movingFolders = true;
  setTimeout(() => { movingFolders = false; migrateFolders(); }, 0);
 }
