@@ -97,6 +97,12 @@ function act(a, el) {
   case 'who': U.who = id; saveUi(); render(); break;
   case 'close': closeSheet(); break;
   case 'open-rec': openRec(id); break;
+  case 'show-late': $('overdue').focus({ preventScroll: true }); $('overdue').scrollIntoView({ block: 'start' }); break;
+  case 'quick-add': sheetQuick(); break;
+  case 'shortcuts': {
+   const open = U[id + 'Open'] = !U[id + 'Open'];
+   el.setAttribute('aria-expanded', String(open)); $('links-' + id).hidden = !open; break;
+  }
   case 'search': openSearch(); break;
   case 'edit-rec': { const r = R.get(id); if (r) ({ project: sheetProject, trip: sheetTrip }[r.type] || (() => {}))(id); break; }
   case 'claim': ACCOUNT.claim(id).then(() => { resolveMe(); logAct('claimed', { id: 'home', type: 'home', title: pName(id) }); toast('Hi ' + pName(id) + '! Your changes are now credited to you.'); render(); }, e => toast(e.message)); break;
@@ -106,10 +112,10 @@ function act(a, el) {
   case 'push-pref': VESTA_PUSH.pref(id); break;
   case 'push-refresh': VESTA_PUSH.refresh(); break;
   /* capture */
-  case 'cap-kind': { U.cap.kind = id; const inp = el.closest('form').querySelector('input'); capPreview(inp); inp.focus(); break; }
+  case 'cap-kind': { const inp = el.closest('form').querySelector('input'); inp.dataset.kind = id; capPreview(inp); inp.focus(); break; }
   /* calendar */
-  case 'cal-day': U.calDay = id; U.calMonth = id.slice(0, 8) + '01'; if (U.view !== 'calendar') { U.calMode = 'month'; go('calendar'); } else render(); break;
-  case 'cal-month': { const m = U.calMonth || (U.calDay || today()).slice(0, 8) + '01'; U.calMonth = addMonths(m, +id); render(); break; }
+  case 'cal-day': U.calDay = id; if (U.view !== 'calendar') { U.calMode = 'month'; go('calendar'); } else render(); break;
+  case 'cal-month': U.calDay = addMonths(U.calDay || today(), +id); render(); break;
   case 'cal-week': U.calDay = addDays(U.calDay || today(), +id); render(); break;
   case 'cal-mode': U.calMode = id; saveUi(); render(); break;
   case 'new-event': closeSheet(); sheetEvent(null, { date: id }); break;
@@ -117,7 +123,7 @@ function act(a, el) {
   case 'import-ics': closeSheet(); sheetImport(); break;
   case 'import-file-go': doImportFile(); break;
   /* tasks */
-  case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
+  case 'new-task': closeSheet(); sheetTask(null, { due: U.view === 'today' ? id : '', project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
   case 'task-snooze': { const k = R.get(id); if (!k) break; const d = addDays(today(), +el.dataset.n);
    // a waiting task is late by its own due date, so that is the date these buttons move, with the
@@ -125,7 +131,6 @@ function act(a, el) {
    if (waitLate(k)) { const both = k.due && k.due < today(); patch(id, both ? { waitDue: d, due: d } : { waitDue: d }, 'snoozed', (both ? '' : 'due date ') + 'to ' + shortDate(d)); toast((both ? 'Moved to ' : 'Due date moved to ') + dayLabel(d), () => patch(id, { waitDue: k.waitDue, due: k.due }, 'snoozed')); break; }
    patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); break; }
   case 'wait-stop': { stopWaiting(id); const box = $('wait-box'), k = R.get(id); if (box && k && U.sheet && U.sheet.id === id) { box.outerHTML = waitField(k); const f = $('wait-box'); if (f && f.querySelector('summary')) f.querySelector('summary').focus(); } break; }
-  case 'task-proj': U.taskProject = id; render(); break;
   /* lists */
   case 'open-list': U.listId = id; saveUi(); closeSheet(); if (U.view !== 'lists') go('lists'); else render(); break;
   case 'new-list': closeSheet(); sheetList(null); break;
@@ -232,12 +237,16 @@ document.addEventListener('click', e => {
  const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'FORM') return;
  e.preventDefault(); act(el.dataset.act, el);
 });
-$('fab').onclick = sheetQuick;
+document.addEventListener('keydown', e => {
+ if (e.defaultPrevented || !e.key || e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+ if (e.target.isContentEditable || e.target.closest('input,textarea,select') || $('sheet').classList.contains('on') || $('picker').classList.contains('on')) return;
+ e.preventDefault(); openSearch();
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('picker').classList.contains('on')) closePicker(); else if ($('sheet').classList.contains('on')) closeSheet(); } });
 document.addEventListener('input', e => {
  if (e.target && e.target.dataset && e.target.dataset.input === 'import-file') { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) file.text().then(t => sheetImportFile(file.name, t)).catch(() => toast('Couldn’t read that file.')); return; }
  const t = e.target;
- if (t.id && t.id.startsWith('cap-')) { if (!t.value.trim()) U.cap.kind = null; capPreview(t); }
+ if (t.id && t.id.startsWith('cap-')) capPreview(t);
  else if (t.id === 'pickq') drawPicker();
  else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; render(); }
  else if (t.dataset && t.dataset.input === 'pfolder-move') { const fo = t.value; const p = R.get(t.dataset.id); if (p && (p.folder || '') !== fo) { patch(p.id, { folder: fo }, false); toast(fo ? 'Moved to ' + ((HOME.folders || []).find(x => x.id === fo) || {}).name : 'Moved to Notes'); } }
@@ -246,6 +255,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
  const t = e.target;
+ if (t.dataset.change === 'task-proj') { U.taskProject = t.value; render(); return; }
  if (t.dataset.change === 'proj-status') { patch(t.dataset.id, { status: t.value }, 'moved', 'to ' + t.value); return; }
  if (t.dataset.change === 'meal-recipe') { const r = R.get(t.value); const f = t.form; if (r) { f.title.value = r.title; f.ingredients.value = r.ingredients || ''; } return; }
  if (t.dataset.ics) {

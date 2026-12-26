@@ -6,7 +6,7 @@ function viewProjects() {
  if (U.detail) return projectDetail(R.get(U.detail));
  const ps = projects();
  const homeGoals = goals().filter(g => g.category === 'Home' && !g.cadence && !ps.some(p => (p.links || []).includes(g.id)));
- const card = p => { const ts = projTasks(p), d = ts.filter(k => k.done).length, b = +p.budget || 0, s = spent(p); return `<button type="button" class="spacecard" data-act="open-rec" data-id="${p.id}" style="display:block;width:100%;text-align:left;border:0;background:var(--surf);border-radius:28px;padding:16px 18px;margin-top:10px"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="ttl" style="font-size:19px">${esc(p.title)}</span><span class="badge">${esc(p.status || 'Planning')}</span></span><span class="sub" style="margin-top:4px">${p.due ? 'Finish by ' + esc(shortDate(p.due)) + ' · ' : ''}${ts.length ? d + ' of ' + ts.length + ' tasks done' : 'No tasks yet'}${p.area ? ' · ' + esc(p.area) : ''}</span>${ts.length ? `<span class="bar p3"><span style="width:${Math.round(d / ts.length * 100)}%"></span></span>` : ''}${b ? `<span class="sub" style="margin-top:8px">${money(s)} of ${money(b)} budget${s > b ? ' · <span class="late">over by ' + money(s - b) + '</span>' : ''}</span><span class="bar p1"><span style="width:${Math.min(100, Math.round(s / b * 100))}%"></span></span>` : ''}</button>`; };
+ const card = p => { const ts = projTasks(p), d = ts.filter(k => k.done).length, b = +p.budget || 0, s = spent(p); return `<button type="button" class="spacecard" data-act="open-rec" data-id="${p.id}"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="ttl" style="font-size:19px">${esc(p.title)}</span><span class="badge">${esc(p.status || 'Planning')}</span></span><span class="sub" style="margin-top:4px">${p.due ? 'Finish by ' + esc(shortDate(p.due)) + ' · ' : ''}${ts.length ? d + ' of ' + ts.length + ' tasks done' : 'No tasks yet'}${p.area ? ' · ' + esc(p.area) : ''}</span>${ts.length ? `<span class="bar p3"><span style="width:${Math.round(d / ts.length * 100)}%"></span></span>` : ''}${b ? `<span class="sub" style="margin-top:8px">${money(s)} of ${money(b)} budget${s > b ? ' · <span class="late">over by ' + money(s - b) + '</span>' : ''}</span><span class="bar p1"><span style="width:${Math.min(100, Math.round(s / b * 100))}%"></span></span>` : ''}</button>`; };
  return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Projects</h1><button type="button" class="btn sm primary" data-act="new-project">${icon('plus', 16)} Project</button></div>
 <p class="lede">Renovations and repairs, with their tasks, budget, quotes and photos in one place.</p>
 ${homeGoals.length ? `<div class="empty" style="margin-top:14px">You have ${homeGoals.length} Home goals (${homeGoals.slice(0, 3).map(g => esc(g.title)).join(', ')}${homeGoals.length > 3 ? '…' : ''}). <button type="button" class="btn primary wide" data-act="projects-from-goals">Turn them into projects</button></div>` : ''}
@@ -293,7 +293,7 @@ function viewMore() {
  const C = counts();
  const t = (v, ic, cls, name, sub, late) => `<button type="button" class="tile ${cls}" data-act="nav" data-v="${v}"><span class="gi">${icon(ic)}</span><span class="gb" style="margin-top:10px">${name}${late ? ` <span class="cnt" style="margin-left:4px">${late}</span>` : ''}</span><span class="gs">${sub}</span></button>`;
  return `<h1 id="screen-title" tabindex="-1">More</h1><div class="tiles" style="margin-top:16px">
-${t('house', 'tool', 'p2', 'House', routines().length + ' jobs that repeat', C.house[0])}${t('chores', 'broom', 'p4', 'Chores', 'By room')}${t('money', 'bill', 'p1', 'Bills', bills().filter(b => !b.paidFor).length + ' to track', C.money[0])}${t('projects', 'project', 'p3', 'Projects', projects().filter(p => p.status !== 'Done').length + ' open')}${t('goals', 'goal', 'p4', 'Goals', goals().length + ' to work on')}${t('meals', 'meal', 'p3', 'Meals', 'Dinners and recipes')}${t('trips', 'plane', 'p0', 'Trips', trips().length + ' trips')}${t('pages', 'page', 'p1', 'Pages', pages().length + ' notes')}${t('reset', 'reset', 'p4', 'Sunday reset', 'Plan the week')}${t('activity', 'activity', 'pn', 'Activity', 'Who did what')}${t('family', 'people', 'p0', 'Family', 'Names, sharing, backup')}</div>`;
+${t('house', 'tool', 'p2', 'House', routines().length + ' jobs that repeat', C.house[0])}${t('chores', 'broom', 'p4', 'Chores', 'By room')}${t('money', 'bill', 'p1', 'Bills', bills().filter(b => !b.paidFor).length + ' to track', C.money[0])}${t('projects', 'project', 'p3', 'Projects', projects().filter(p => p.status !== 'Done').length + ' open')}${t('goals', 'goal', 'p4', 'Goals', goals().length + ' to work on')}${t('meals', 'meal', 'p3', 'Meals', 'Dinners and recipes')}${t('trips', 'plane', 'p0', 'Trips', trips().length + (trips().length === 1 ? ' trip' : ' trips'))}${t('pages', 'page', 'p1', 'Pages', pages().length + ' notes')}${t('reset', 'reset', 'p4', 'Sunday reset', 'Plan the week')}${t('activity', 'activity', 'pn', 'Activity', 'Who did what')}${t('family', 'people', 'p0', 'Family', 'Names, sharing, backup')}</div>`;
 }
 
 /* ================= render ================= */
@@ -301,6 +301,7 @@ let lastView = null, pendingRender = false;
 function render(force) {
  const ae = document.activeElement;
  const top = renderShell();
+ const draft = $('cap-today');
  if (!force && ae && ae.closest && ae.closest('#app .ed')) { pendingRender = true; return; }
  pendingRender = false;
  const aid = ae && ae.id && $('app').contains(ae) ? ae.id : null;
@@ -309,11 +310,15 @@ function render(force) {
  const sy = window.scrollY;
  if (mode === 'connecting' || (mode === 'shared' && !loaded && !stale)) { $('app').innerHTML = top + '<p class="empty" style="margin-top:30px">Opening your home…</p>'; return; }
  const V = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, lists: viewLists, house: viewHouse, money: viewMoney, projects: viewProjects, goals: viewGoals, meals: viewMeals, trips: viewTrips, pages: viewPages, reset: viewReset, activity: viewActivity, family: viewFamily, more: viewMore, search: viewSearch }[U.view];
- const note = stale && mode === 'shared' ? '<p class="empty" style="margin-top:10px">Can’t reach the shared space right now, so this may be out of date.</p>' : mode === 'shared' && loaded && !R.size ? '<p class="empty" style="margin-top:14px">Your home is empty. Add your first event, list or goal with the Add button.</p>' : '';
+ const note = stale && mode === 'shared' ? '<p class="empty" style="margin-top:10px">Can’t reach the shared space right now, so this may be out of date.</p>' : mode === 'shared' && loaded && !R.size && U.view !== 'today' ? '<p class="empty" style="margin-top:14px">Your home is empty. Add your first event, list or goal with the Add button.</p>' : '';
  const claimBox = needsClaim() ? `<section class="hero p4" style="margin-top:12px"><div class="for">${icon('people', 18)} One quick thing</div><div class="ttl" style="font-size:22px">Which one of you is this?</div><div class="sub">So everything you tick off and add is credited to you. You only do this once.${homeSaved ? '' : ' You can change the names in Family & settings.'}</div><div class="chips">${HOME.people.map(p => `<button type="button" class="chip" data-act="claim" data-id="${esc(p.id)}">${shape(p.id, 16)}&nbsp;I’m ${esc(p.name)}</button>`).join('')}</div></section>` : '';
  $('app').innerHTML = top + claimBox + note + V();
- const detailView = U.detail && ['projects', 'trips', 'pages'].includes(U.view);
- $('fab').style.display = U.view === 'family' || U.view === 'reset' || (detailView && U.view === 'pages') ? 'none' : '';
+ if (draft && draft.value && U.view === 'today') {
+  const field = $('cap-today');
+  field.value = draft.value;
+  if (draft.dataset.kind) field.dataset.kind = draft.dataset.kind;
+  capPreview(field);
+ }
  for (const ed of $('app').querySelectorAll('.ed')) {
   const key = ed.id.slice(3), [kind, ...rest] = key.split('-'), id = rest.join('-'), field = kind === 'page' ? 'body' : 'notes';
   RTE_SAVE.set(ed.id, md => { const r = R.get(id); if (!r || (r[field] || '') === md) return; patch(id, { [field]: md }, 'edited'); const s = $('saved-' + id); if (s) s.textContent = 'Saved'; });

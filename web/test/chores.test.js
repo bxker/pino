@@ -66,7 +66,7 @@ test('Wipe sink in Bathroom: found in Chores, done there, and House shows the sa
   assert.match(v, /Bathroom Up to date/);
   assert.match(v, /Wipe sink Up to date · next .* · last Today by Ana/);
   // the House tab's card is drawn from the same record
-  assert.match(text(a.card({ k: 'routine', r })), /Next .* · every 1 weeks · Bathroom · last /);
+  assert.match(text(a.card({ k: 'routine', r })), /Next .* · every week · Bathroom · last /);
   // with scoring off nothing about points shows, and nothing was awarded
   assert.doesNotMatch(v, /\bpoints?\b.*this week|of 10 points/);
   assert.equal(a.awardsIn(a.thisWeek()).length, 0);

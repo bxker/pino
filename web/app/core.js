@@ -24,6 +24,8 @@ const qRange = (y, q) => [`${y}-${pad(q * 3 - 2)}-01`, ymd(new Date(y, q * 3, 0)
 
 /* ================= icons ================= */
 const I = {
+ chevron: 'M9 6l6 6-6 6', arrow: 'M4 12h16m-6-6 6 6-6 6', enter: 'M20 5v8H4m5-5-5 5 5 5',
+ pin: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  today: 'M12 3v2M12 19v2M5 12H3M21 12h-2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8z',
  cal: 'M4 6h16v14H4z M4 10h16 M9 3v4 M15 3v4', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
  task: 'M9 12l2 2 4-4 M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z',
@@ -52,7 +54,7 @@ const I = {
  can: 'M7 5h10v14H7z M7 9h10 M7 15h10', clock: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 7v5l3 2', photo: 'M4 6h16v13H4z M8 11a2 2 0 1 0 0-4 M4 17l5-5 4 4 3-3 4 4',
  broom: 'M15 3l-4 8 M7 11h8l1.5 10h-11z M10 15v6 M13 15v6', snooze: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M9 9h6l-6 6h6', undo: 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3'
 };
-const icon = (k, sz) => `<svg viewBox="0 0 24 24"${sz ? ` width="${sz}" height="${sz}"` : ''} fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k] || k}"/></svg>`;
+const icon = (k, sz) => `<svg viewBox="0 0 24 24"${sz ? ` width="${sz}" height="${sz}"` : ''} fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k] || k}"/></svg>`;
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
 const SHAPES = ['M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20z', 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z', 'M12 2.5c.6 0 1.1.3 1.4.8l8.3 15.2c.6 1.1-.2 2.5-1.4 2.5H3.7c-1.2 0-2-1.4-1.4-2.5l8.3-15.2c.3-.5.8-.8 1.4-.8z', 'M12 2a5 5 0 0 1 5 5a5 5 0 0 1 0 10a5 5 0 0 1-10 0a5 5 0 0 1 0-10a5 5 0 0 1 5-5z', 'M12 2l3 7h7l-5.5 4.5 2 7.5L12 17l-6.5 4 2-7.5L2 9h7z'];
 const COLOR_NAMES = ['aqua circle', 'orange square', 'green triangle', 'yellow flower', 'blue star'];
@@ -501,7 +503,7 @@ const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === '
 
 /* ================= ui state ================= */
 const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more', 'search'];
-const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all', houseTab: 'jobs', choreMin: 10, choreQuick: false };
+const U = { view: 'today', who: 'all', calDay: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, resetStep: 0, actWho: 'all', houseTab: 'jobs', choreMin: 10, choreQuick: false };
 try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
 const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
 
