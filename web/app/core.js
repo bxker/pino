@@ -437,13 +437,15 @@ const unassigned = r => !takesTurns(r) && !(Array.isArray(r.who) && r.who.some(i
 // keeps its awards: undoing something from it takes nothing away.
 const pointsOn = () => !!(HOME.points && HOME.points.on);
 // The server's zone, asked for once at start (the same answer prepared.js reads) and kept for next time.
+// Kept per household, so switching households never uses another one's zone.
+const zoneKey = () => 'vesta.zone.' + ((VESTA.household && VESTA.household.id) || 'local');
 let HOME_ZONE = '';
-try { HOME_ZONE = localStorage.getItem('vesta.zone') || ''; } catch (e) {}
+try { HOME_ZONE = localStorage.getItem(zoneKey()) || ''; } catch (e) {}
 function loadZone() {
  const h = VESTA.household; if (!h || !h.id || typeof fetch !== 'function') return;
  fetch('/api/h/' + h.id + '/notices', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
   if (!j || typeof j.zone !== 'string') return; HOME_ZONE = j.zone;
-  try { localStorage.setItem('vesta.zone', j.zone); } catch (e) {}
+  try { localStorage.setItem(zoneKey(), j.zone); } catch (e) {}
  }, () => {});
 }
 const homeZone = () => { const n = window.VESTA_NOTICES, s = n && n.state && n.state.status; return s && typeof s.zone === 'string' && s.zone ? s.zone : HOME_ZONE; };

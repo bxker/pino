@@ -188,8 +188,11 @@ test('weeks start on Monday in the household’s time zone, and an ended week ke
   assert.equal(app('America/Los_Angeles').homeDay(ms), '2027-01-03');
   assert.equal(app('Not/AZone').homeDay(ms).length, 10); // a zone it can't read: this device's day
   // asked for at start and kept: known before the prepared reminders have run
-  const kept = load(['core.js'], ['homeDay'], "localStorage.setItem('vesta.zone', 'Pacific/Auckland');");
+  const kept = load(['core.js'], ['homeDay'], "VESTA.household = { id: 'h1' }; localStorage.setItem('vesta.zone.h1', 'Pacific/Auckland');");
   assert.equal(kept.homeDay(ms), '2027-01-04');
+  // another household on the same device doesn't take h1's zone
+  const other = load(['core.js'], ['homeDay'], "VESTA.household = { id: 'h2' }; localStorage.setItem('vesta.zone.h1', 'Pacific/Auckland');");
+  assert.equal(other.homeDay(ms), (() => { const d = new Date(ms); return local(d); })());
 
   const a = app(); a.setHome(home({ on: true, targets: { '2026-12-28': 12 } })); a.setMe('ana');
   const last = a.thisWeek() > '2027-01-04' ? '2027-01-04' : '2026-12-28';
