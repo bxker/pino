@@ -50,7 +50,7 @@ const I = {
  fish: 'M3 12c3-5 10-6 14 0c-4 6-11 5-14 0z M17 12l4-3v6z', snow: 'M12 2v20 M3.3 7l17.4 10 M3.3 17l17.4-10',
  meat: 'M15 4a5 5 0 0 1 4 8l-6 6a4 4 0 0 1-6-6l6-6a5 5 0 0 1 2-2z M6 18l-2 2', soap: 'M9 10h6v11H9z M10.5 10V7h3v3 M12 7V4h4',
  can: 'M7 5h10v14H7z M7 9h10 M7 15h10', clock: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 7v5l3 2', photo: 'M4 6h16v13H4z M8 11a2 2 0 1 0 0-4 M4 17l5-5 4 4 3-3 4 4',
- snooze: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M9 9h6l-6 6h6', undo: 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3'
+ broom: 'M15 3l-4 8 M7 11h8l1.5 10h-11z M10 15v6 M13 15v6', snooze: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M9 9h6l-6 6h6', undo: 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3'
 };
 const icon = (k, sz) => `<svg viewBox="0 0 24 24"${sz ? ` width="${sz}" height="${sz}"` : ''} fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k] || k}"/></svg>`;
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
@@ -351,11 +351,79 @@ const moveIn = (list, id, dir) => { const a = list.slice(), i = a.indexOf(id), j
 const turnName = id => id === me() && ME ? 'Your' : pName(id) + '’s';
 const turnText = r => { const h = turnHolder(r), n = turnAfter(r, h), w = whoList(r.who); return turnName(h) + ' turn' + (w.length === 1 && w[0] !== h ? ', ' + (w[0] === me() && ME ? 'you’re' : pName(w[0]) + ' is') + ' covering' : '') + ' · then ' + (n === me() && ME ? 'you' : pName(n)); };
 
+/* ================= chores: house jobs by room ================= */
+// A chore is a house job: area is its room and effort how big it is. Status is always given in
+// words too, so it reads without colour.
+const EFFORT = { small: ['Small', 1, 10, 'about 10 minutes'], medium: ['Medium', 2, 30, 'about 30 minutes'], large: ['Large', 3, 60, 'an hour or more'] };
+const effortOf = r => r && EFFORT[r.effort] ? r.effort : '';
+const effortPts = r => effortOf(r) ? EFFORT[r.effort][1] : 1;
+const effortMin = r => effortOf(r) ? EFFORT[r.effort][2] : 30; // not set: taken as medium when suggesting
+const ROOMS = ['Kitchen', 'Bathroom', 'Bedroom', 'Living room', 'Laundry', 'Outside'];
+const roomOf = r => String((r && r.area) || '').trim();
+const CHORE_STATE = { late: 'Overdue', soon: 'Due soon', ok: 'Up to date' }, STATE_RANK = { late: 0, soon: 1, ok: 2 };
+// Due soon: today or in the next two days.
+const choreState = (r, day = today()) => !r.next ? 'ok' : r.next < day ? 'late' : r.next <= addDays(day, 2) ? 'soon' : 'ok';
+const roomState = (jobs, day) => jobs.reduce((w, r) => { const s = choreState(r, day); return STATE_RANK[s] < STATE_RANK[w] ? s : w; }, 'ok');
+// Rooms that need attention first, then by name; jobs with no room come last.
+function choreRooms(jobs, day = today()) {
+ const by = new Map(); for (const r of jobs) { const k = roomOf(r); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+ return [...by].map(([room, js]) => ({ room, jobs: js.sort((a, b) => (a.next || '9').localeCompare(b.next || '9')), state: roomState(js, day) }))
+  .sort((a, b) => (!a.room - !b.room) || STATE_RANK[a.state] - STATE_RANK[b.state] || a.room.localeCompare(b.room));
+}
+// What to do with the time there is: the most urgent jobs that fit, three at most.
+function choreSuggest(jobs, minutes, day = today()) {
+ const out = []; let left = minutes;
+ for (const r of jobs.filter(x => effortMin(x) <= minutes).sort((a, b) => (a.next || '9').localeCompare(b.next || '9'))) {
+  if (out.length === 3) break; if (effortMin(r) <= left) { out.push(r); left -= effortMin(r); }
+ }
+ return out;
+}
+const unassigned = r => !takesTurns(r) && !(Array.isArray(r.who) && r.who.some(id => person(id)));
+
+/* ================= shared points (opt in) ================= */
+// One award per completed occurrence, as an item whose id comes from the occurrence: two devices
+// or a retry write the same document, and undo deletes just that one. Weeks start on Monday, read
+// in the household's (the server's) time zone when this device knows it. A week that has ended
+// keeps its awards: undoing something from it takes nothing away.
+const pointsOn = () => !!(HOME.points && HOME.points.on);
+const homeZone = () => { const n = window.VESTA_NOTICES, s = n && n.state && n.state.status; return s && typeof s.zone === 'string' ? s.zone : ''; };
+function homeDay(ms = Date.now()) {
+ const z = homeZone(); if (!z) return ymd(new Date(ms));
+ try { const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value; return `${p.year}-${p.month}-${p.day}`; } catch (e) { return ymd(new Date(ms)); }
+}
+const thisWeek = () => startOfWeek(homeDay());
+const awardKey = (kind, id, occ) => [kind, id, occ].join('_');
+const awardId = key => ('aw_' + key).replace(/[^\w\-.~:@+]/g, '_').slice(0, 200);
+const awardPts = a => Math.max(1, Math.min(3, Math.round(+a.pts) || 1));
+const awardsIn = week => of('award').filter(a => a.week === week).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+const weekPoints = week => awardsIn(week).reduce((s, a) => s + awardPts(a), 0);
+// The target set for a week, else the last one set before it.
+function targetFor(week) {
+ const ts = (HOME.points && HOME.points.targets) || {}, k = Object.keys(ts).filter(x => x <= week && +ts[x] > 0).sort().pop();
+ return k ? +ts[k] : 10;
+}
+function credit(kind, r, occ, pts = 1) {
+ if (!pointsOn() || !r) return null;
+ const key = awardKey(kind, r.id, occ || ''), id = awardId(key); if (R.has(id)) return null;
+ const day = homeDay();
+ return put({ id, type: 'award', key, kind, item: r.id, title: String(r.title || '').slice(0, 120), pts, day, week: startOfWeek(day), createdAt: Date.now() }, false);
+}
+function uncredit(kind, r, occ) {
+ if (!r) return; const a = R.get(awardId(awardKey(kind, r.id, occ || '')));
+ if (a && a.week === thisWeek()) del(a.id, true);
+}
+// What the toast adds after a completion that earned points.
+function pointsNote(a) {
+ if (!a) return '';
+ const n = weekPoints(a.week), tg = targetFor(a.week), p = awardPts(a);
+ return ` · +${p} ${p === 1 ? 'point' : 'points'}, ${n} of ${tg} this week` + (n >= tg && n - p < tg ? '. You reached the target together' : '');
+}
+
 const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === 'quarterly' ? addMonths(due, 3) : rep === 'yearly' ? addMonths(due, 12) : rep === 'biweekly' ? addDays(due, 14) : rep === 'weekly' ? addDays(due, 7) : '';
 
 /* ================= ui state ================= */
 const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more', 'search'];
-const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all' };
+const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all', houseTab: 'jobs', choreMin: 10, choreQuick: false };
 try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
 const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
 

@@ -1,7 +1,9 @@
 'use strict';
 /* ================= routing ================= */
 function route() {
- const h = decodeURIComponent(location.hash.slice(1)); const [v, id] = h.split('-p-');
+ const h = decodeURIComponent(location.hash.slice(1)); let [v, id] = h.split('-p-');
+ // Chores is House's second tab, with an address of its own.
+ if (v === 'chores' || v === 'house') { U.houseTab = v === 'chores' ? 'chores' : 'jobs'; v = 'house'; }
  U.view = VIEWS.includes(v) ? v : 'today'; U.detail = ['projects', 'trips', 'pages'].includes(U.view) && id ? id : null;
  render(true);
 }
@@ -26,16 +28,19 @@ function addLinks(owner, ids) {
 }
 function finishTask(id) {
  const k0 = R.get(id); if (!k0) return;
- if (k0.done) { patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'); return; }
+ if (k0.done) { patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'); uncredit('task', k0, 'once'); return; }
  // Done ends any waiting: the task's own deadline and time come back first.
  const unwait = waitStop(k0), k = { ...k0, ...unwait }, wait = { waitOn: k0.waitOn || '', waitDue: k0.waitDue || '', waitTime: k0.waitTime || '', time: k0.time || '' };
  if (k.every) { // it stays, with its next date
   const prev = { due: k0.due, lastDone: k.lastDone || '', lastBy: k.lastBy || '', ...(k0.waitOn ? wait : {}) }, next = taskNext(k);
   patch(id, { ...unwait, due: next, lastDone: today(), lastBy: me() }, 'completed', 'Next ' + shortDate(next));
-  toast(`Done: ${k.title}. Next ${dayLabel(next)}`, () => patch(id, prev, 'reopened')); return;
+  // each date of a repeating task is its own occurrence, and can earn again
+  const occ = k.due || '', a = credit('task', k, occ);
+  toast(`Done: ${k.title}. Next ${dayLabel(next)}${pointsNote(a)}`, () => { patch(id, prev, 'reopened'); uncredit('task', k, occ); }); return;
  }
  patch(id, { ...unwait, done: true, doneAt: Date.now(), doneBy: me() }, 'completed');
- toast('Done: ' + k.title, () => patch(id, { done: false, doneAt: 0, doneBy: '', ...(k0.waitOn ? { ...wait, due: k0.due } : {}) }, 'reopened'));
+ const a = credit('task', k, 'once');
+ toast('Done: ' + k.title + pointsNote(a), () => { patch(id, { done: false, doneAt: 0, doneBy: '', ...(k0.waitOn ? { ...wait, due: k0.due } : {}) }, 'reopened'); uncredit('task', k, 'once'); });
 }
 function stopWaiting(id) {
  const k = R.get(id); if (!k || !k.waitOn) return; const ch = waitStop(k);
@@ -47,7 +52,15 @@ function routineDone(id) {
  const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '' };
  const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? '. ' + turnName(turn.who[0]) + ' turn' : '';
  patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + '’s turn' : ''));
- toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}${by}`, () => patch(id, prev, 'reopened'));
+ // the occurrence is the date it was due: a second device ticking the same one earns nothing more
+ const occ = r.next || today(), a = credit('routine', r, occ, effortPts(r));
+ toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}${by}${pointsNote(a)}`, () => { patch(id, prev, 'reopened'); uncredit('routine', r, occ); });
+}
+// A goal reaching Done earns once; leaving Done this week takes it back.
+function goalMoved(g, was, now) {
+ if (now === 'Done' && was !== 'Done') return credit('goal', g, 'done');
+ if (was === 'Done' && now !== 'Done') uncredit('goal', g, 'done');
+ return null;
 }
 // Skip passes the turn on without doing the job; give hands this one turn to someone else.
 function routineTurn(id, to) {
@@ -124,6 +137,12 @@ function act(a, el) {
   case 'routine-done': routineDone(id); if (el.dataset.close) closeSheet(); break;
   case 'turn-skip': case 'turn-give': { routineTurn(id, a === 'turn-give' ? el.dataset.q : ''); const box = $('turn-now'), r = R.get(id); if (box && r) { box.outerHTML = turnNow(r); const b = $('turn-now').querySelector('button'); if (b) b.focus(); } break; }
   case 'turns-on': case 'turn-in': case 'turn-move': drawTurns(a, el); break;
+  case 'new-chore': closeSheet(); sheetRoutine(null, { area: id || '', every: 1, unit: 'weeks', chore: true }); break;
+  case 'chore-min': U.choreMin = +id || 10; render(); break;
+  case 'chore-quick': U.choreQuick = !U.choreQuick; render(); break;
+  case 'chore-take': { const r = R.get(id); if (!r || !unassigned(r)) break; patch(id, { who: [me()] }, 'edited', 'Took it on'); toast(`${r.title} is yours`, () => patch(id, { who: r.who || [] }, 'edited', 'Gave it back')); break; }
+  case 'points-on': { const h = JSON.parse(JSON.stringify(HOME)), on = id === '1'; h.points = { ...(h.points || {}), on }; saveHome(h, 'edited'); toast(on ? 'Points are on. Finish things to fill this week’s meter.' : 'Points are off. Nothing is shown, and what was earned is kept.'); break; }
+  case 'points-target': { const h = JSON.parse(JSON.stringify(HOME)), ts = { ...((h.points || {}).targets || {}) }; ts[id] = Math.max(1, Math.min(200, targetFor(id) + (+el.dataset.q || 0))); h.points = { ...(h.points || {}), targets: Object.fromEntries(Object.entries(ts).sort().slice(-52)) }; saveHome(h); break; }
   case 'routine-snooze': { const r = R.get(id); if (r) { const d = addDays(today(), 7); patch(id, { next: d }, 'snoozed', 'to ' + shortDate(d)); toast('Pushed to ' + shortDate(d), () => patch(id, { next: r.next }, 'snoozed')); } break; }
   case 'routines-suggest': { const t = today(); SUGGESTED_ROUTINES.forEach(([title, every, unit, area], i) => put({ id: uid('rt'), type: 'routine', title, every, unit, area, next: addDays(t, 1 + i * 3), who: [], notes: '', links: [] }, false)); logAct('added', { id: 'house', type: 'routine', title: SUGGESTED_ROUTINES.length + ' house jobs' }); toast('Added ' + SUGGESTED_ROUTINES.length + ' house jobs'); break; }
   case 'house-book': { const p = put({ id: uid('pg'), type: 'page', kind: 'housebook', title: 'House book', icon: 'home', pinned: true, body: HOUSE_BOOK, links: [] }, 'added'); go('pages', p.id); break; }
@@ -143,8 +162,8 @@ function act(a, el) {
   case 'tq': { const [y, q] = id.split('-').map(Number); U.tq = { y, q }; render(); break; }
   case 'sort': U.sort = [id, U.sort[0] === id ? -U.sort[1] : 1]; saveUi(); render(); break;
   case 'new-goal': closeSheet(); sheetGoal(null); break;
-  case 'goal-done': { const g = R.get(id); if (!g) break; const was = { status: g.status, progress: g.progress }; const done = g.status !== 'Done'; patch(id, done ? { status: 'Done', progress: 100 } : { status: 'In progress', progress: Number(g.progress) === 100 ? 0 : g.progress }, done ? 'completed' : 'reopened'); toast(done ? 'Done: ' + g.title : 'Back in progress', () => patch(id, was, 'reopened')); break; }
-  case 'habit': { const g = R.get(id); if (!g) break; const k = periodKey(g.cadence, today()); const log = { ...(g.log || {}) }; const on = !log[k]; if (on) log[k] = me() || true; else delete log[k]; patch(id, { log, status: g.status === 'Planned' || g.status === 'Backlog' ? 'In progress' : g.status }, on ? 'checked in' : 'reopened'); break; }
+  case 'goal-done': { const g = R.get(id); if (!g) break; const was = { status: g.status, progress: g.progress }; const done = g.status !== 'Done'; patch(id, done ? { status: 'Done', progress: 100 } : { status: 'In progress', progress: Number(g.progress) === 100 ? 0 : g.progress }, done ? 'completed' : 'reopened'); const aw = goalMoved(g, g.status, done ? 'Done' : 'In progress'); toast(done ? 'Done: ' + g.title + pointsNote(aw) : 'Back in progress', () => { patch(id, was, 'reopened'); goalMoved(g, done ? 'Done' : 'In progress', was.status); }); break; }
+  case 'habit': { const g = R.get(id); if (!g) break; const k = periodKey(g.cadence, today()); const log = { ...(g.log || {}) }; const on = !log[k]; if (on) log[k] = me() || true; else delete log[k]; patch(id, { log, status: g.status === 'Planned' || g.status === 'Backlog' ? 'In progress' : g.status }, on ? 'checked in' : 'reopened'); if (!on) uncredit('habit', g, k); else { const aw = credit('habit', g, k); if (aw) toast('Checked in: ' + g.title + pointsNote(aw)); } break; }
   case 'goal-to-task': { const g = R.get(U.sheet && U.sheet.id); if (!g) break; closeSheet(); sheetTask(null, { title: '', links: [g.id] }); break; }
   /* meals */
   case 'meal-tab': U.mealTab = id; render(); break;
@@ -190,7 +209,7 @@ function act(a, el) {
   case 'del-list': { const s = U.sheet; const l = R.get(s.id); if (!l) break; const its = itemsOf(l.id); its.forEach(i => del(i.id, true)); del(l.id); closeSheet(); U.listId = null; toast('Deleted ' + l.title, () => { put(l, 'restored'); its.forEach(i => put(i, false)); }); break; }
   /* reset */
   case 'reset-step': U.resetStep = Math.max(0, Math.min(RESET_STEPS.length - 1, (U.resetStep || 0) + +id)); render(true); window.scrollTo(0, 0); break;
-  case 'reset-done': { const h = JSON.parse(JSON.stringify(HOME)); h.lastReset = today(); saveHome(h, 'done'); U.resetStep = RESET_STEPS.length - 1; render(true); break; }
+  case 'reset-done': { const h = JSON.parse(JSON.stringify(HOME)); h.lastReset = today(); saveHome(h, 'done'); const aw = credit('reset', { id: 'home', title: 'Sunday reset' }, thisWeek()); if (aw) toast('Sunday reset done' + pointsNote(aw)); U.resetStep = RESET_STEPS.length - 1; render(true); break; }
   /* activity */
   case 'act-who': U.actWho = id; render(); break;
   case 'theme': setTheme(id); render(); break;
@@ -259,13 +278,13 @@ document.addEventListener('submit', e => {
    put({ done: false, ...b, ...(every && b.done ? { done: false, doneAt: 0, doneBy: '' } : {}), every, unit, from: !every ? '' : same ? b.from : due, title: v('title'), ...wait, who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) },
     started ? 'waiting on ' + wait.waitOn + ' for' : b.waitOn && !wait.waitOn ? 'edited' : undefined, started ? 'Follow up ' + shortDate(wait.due) : b.waitOn && !wait.waitOn ? 'Stopped waiting on ' + b.waitOn : undefined);
    closeSheet(); toast(started ? `Waiting on ${wait.waitOn}. Back in your tasks ${dayLabel(wait.due)}` : s.id ? 'Saved' : 'Task added'); return; }
-  case 'goal': { if (!v('title')) return; const b = base('g', { type: 'goal', log: {} }); let st = v('start'), du = v('due'); if (st && du && st > du) [st, du] = [du, st]; const status = v('status'); const prog = f.progress ? +f.progress.value : b.progress || 0; U.lastArea = v('category'); put({ ...b, title: v('title'), category: v('category'), status, who: readWho(f), cadence: v('cadence'), priority: v('priority'), start: st, due: du, target: v('target'), notes: readNotes(), links: readLinks(f), progress: status === 'Done' ? 100 : prog }, s.id && b.status !== status && status === 'Done' ? 'completed' : undefined); closeSheet(); toast(s.id ? 'Saved' : 'Goal added'); return; }
+  case 'goal': { if (!v('title')) return; const b = base('g', { type: 'goal', log: {} }); let st = v('start'), du = v('due'); if (st && du && st > du) [st, du] = [du, st]; const status = v('status'); const prog = f.progress ? +f.progress.value : b.progress || 0; U.lastArea = v('category'); put({ ...b, title: v('title'), category: v('category'), status, who: readWho(f), cadence: v('cadence'), priority: v('priority'), start: st, due: du, target: v('target'), notes: readNotes(), links: readLinks(f), progress: status === 'Done' ? 100 : prog }, s.id && b.status !== status && status === 'Done' ? 'completed' : undefined); const aw = s.id ? goalMoved(b, b.status, status) : null; closeSheet(); toast((s.id ? 'Saved' : 'Goal added') + pointsNote(aw)); return; }
   case 'meal': { if (!v('title')) return; const b = base('meal', { type: 'meal' }); const ing = f.ingredients.value; put({ ...b, title: v('title'), date: v('date'), cook: v('cook'), ingredients: ing, recipe: f.recipe ? f.recipe.value : (b.recipe || ''), shopped: b.ingredients === ing ? !!b.shopped : false }, s.id ? 'edited' : 'planned'); closeSheet(); return; }
   case 'recipe': { if (!v('title')) return; put({ ...base('rc', { type: 'recipe' }), title: v('title'), ingredients: f.ingredients.value, steps: readNotes(), tags: v('tags') }); closeSheet(); return; }
   case 'item': { if (!v('title')) return; put({ ...base('it', { type: 'item', done: false, order: Date.now() }), title: v('title'), qty: v('qty'), list: v('list'), section: v('section') || guessSection(v('title')) }); U.listId = v('list'); closeSheet(); if (!s.id) toast('Added to ' + (R.get(v('list')) || {}).title); return; }
   case 'list': { if (!v('title')) return; const b = base('ls', { type: 'list', order: Date.now() }); put({ ...b, title: v('title'), kind: v('kind') }); U.listId = b.id; closeSheet(); if (U.view !== 'lists') go('lists'); return; }
   case 'routine': { if (!v('title')) return; const b = base('rt', { type: 'routine' }), turns = v('turnson') ? v('turns').split(',').filter(id => person(id)) : [];
-   put({ ...b, title: v('title'), every: Math.max(1, +v('every') || 1), unit: v('unit'), next: v('next'), area: v('area'), ...turnsSaved(b, turns, readWho(f)), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'House job added'); return; }
+   put({ ...b, title: v('title'), every: Math.max(1, +v('every') || 1), unit: v('unit'), next: v('next'), area: v('area'), effort: EFFORT[v('effort')] ? v('effort') : '', ...turnsSaved(b, turns, readWho(f)), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : v('area') ? 'Added to ' + v('area') : 'House job added'); return; }
   case 'bill': { if (!v('title')) return; const b = base('bl', { type: 'bill' }); put({ ...b, title: v('title'), amount: parseMoney(v('amount')), due: v('due'), repeat: v('repeat'), autopay: v('autopay') === '1', paidFor: b.paidFor && b.due === v('due'), who: readWho(f), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Bill added'); return; }
   case 'project': { if (!v('title')) return; const b = base('pj', { type: 'project', expenses: [], quotes: [], photos: [], notes: '', links: readLinks(f) }); const r = put({ ...b, title: v('title'), status: v('status'), area: v('area'), start: v('start'), due: v('due'), budget: parseMoney(v('budget')), who: readWho(f) }); closeSheet(); if (!s.id) go('projects', r.id); return; }
   case 'trip': { if (!v('title')) return; let st = v('start'), en = v('end'); if (st && en && en < st) [st, en] = [en, st]; const b = base('tr', { type: 'trip', links: [], notes: '' }); const r = put({ ...b, title: v('title'), start: st, end: en || st, where: v('where'), who: readWho(f) }); closeSheet(); if (!s.id) go('trips', r.id); return; }
@@ -278,7 +297,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('[data-drag]'); if (c) { e.dataTransfer.setData('text/plain', c.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
 document.addEventListener('dragover', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (col) { e.preventDefault(); document.querySelectorAll('.bcol.hot').forEach(x => x !== col && x.classList.remove('hot')); col.classList.add('hot'); } });
 document.addEventListener('dragleave', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('hot'); });
-document.addEventListener('drop', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (!col) return; e.preventDefault(); col.classList.remove('hot'); const id = e.dataTransfer.getData('text/plain'); const g = R.get(id); if (g && g.status !== col.dataset.drop) { const was = g.status; patch(id, { status: col.dataset.drop, progress: col.dataset.drop === 'Done' ? 100 : g.progress }, col.dataset.drop === 'Done' ? 'completed' : 'moved', 'to ' + col.dataset.drop); toast(`Moved to ${col.dataset.drop}`, () => patch(id, { status: was }, 'moved')); } });
+document.addEventListener('drop', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (!col) return; e.preventDefault(); col.classList.remove('hot'); const id = e.dataTransfer.getData('text/plain'); const g = R.get(id); if (g && g.status !== col.dataset.drop) { const was = g.status, now = col.dataset.drop; patch(id, { status: now, progress: now === 'Done' ? 100 : g.progress }, now === 'Done' ? 'completed' : 'moved', 'to ' + now); const aw = goalMoved(g, was, now); toast(`Moved to ${now}${pointsNote(aw)}`, () => { patch(id, { status: was }, 'moved'); goalMoved(g, now, was); }); } });
 $('toast-undo').onclick = () => { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('show'); };
 
 route();

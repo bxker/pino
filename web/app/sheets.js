@@ -113,12 +113,14 @@ function sheetList(id) {
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? '<button type="button" class="btn danger" data-act="del-list">Delete list</button>' : ''}</div></form>`);
 }
 function sheetRoutine(id, o = {}) {
- const r = id ? R.get(id) : { title: o.title || '', every: o.every || 3, unit: o.unit || 'months', next: today(), who: [], area: o.area || '', notes: '', links: [] };
+ const r = id ? R.get(id) : { title: o.title || '', every: o.every || 3, unit: o.unit || 'months', next: today(), who: [], area: o.area || '', effort: o.effort || '', notes: '', links: [] };
  U.sheet = { kind: 'routine', id };
- openSheet(`${shead(id ? 'House job' : 'New house job')}<form data-form="routine" autocomplete="off">
+ openSheet(`${shead(id ? 'House job' : o.chore ? 'New chore' : 'New house job')}<form data-form="routine" autocomplete="off">
 <label class="field"><span>Job</span><input type="text" name="title" value="${esc(r.title)}" maxlength="100" required placeholder="Replace HVAC filter"></label>
 <div class="two"><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" value="${esc(r.every)}" required></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], r.unit)}</label></div>
-<div class="two"><label class="field"><span>Next due</span><input type="date" name="next" value="${esc(r.next || '')}" required></label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(r.area || '')}" maxlength="40" placeholder="Kitchen, outside…"></label></div>
+<div class="two"><label class="field"><span>Next due</span><input type="date" name="next" value="${esc(r.next || '')}" required></label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(r.area || '')}" maxlength="40" placeholder="Kitchen, outside…" list="rooms"></label></div>
+<datalist id="rooms">${[...new Set([...ROOMS, ...routines().map(roomOf).filter(Boolean)])].map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+<label class="field"><span>Effort</span>${sel('effort', [['', 'Not set'], ...Object.entries(EFFORT).map(([k, [l, p, , about]]) => [k, `${l}, ${about}${pointsOn() ? ` · ${p} ${p === 1 ? 'point' : 'points'}` : ''}`])], effortOf(r))}</label>
 <div id="turns-box">${turnsBox(takesTurns(r), turnOrder(r), r.who)}</div>
 ${id && takesTurns(r) ? turnNow(r) : ''}
 ${linkField(linksOf(r))}

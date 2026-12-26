@@ -460,3 +460,14 @@ body.signin .shell{grid-template-columns:minmax(0,1fr)}
 .card>.minis{flex:0 0 100%;margin:-4px 0 4px 60px}
 /* one line at the top of a phone */
 @media(max-width:480px){.top{flex-wrap:nowrap}.top .sy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .r{flex:none}.thtop .thbtn{font-size:0;gap:0;width:36px;padding:0;justify-content:center}}
+/* chores: status in words with a mark, so it reads without colour */
+.cst{display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+.cst svg{width:14px;height:14px;flex:none}
+.cst.st-late{color:var(--late)}
+.room h2{justify-content:flex-start;align-items:center;gap:10px}
+.room h2 .cst{font-size:14px}
+.room h2 .linkish{margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+.tgt{display:flex;align-items:center;gap:12px;margin:8px 0}
+.tgt span{min-width:7em}
+.tgt b{min-width:2ch;text-align:center;font-size:18px}
+.meter .bar span{transition:width .4s ease}

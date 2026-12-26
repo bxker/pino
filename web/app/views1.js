@@ -1,18 +1,20 @@
 'use strict';
 /* ================= shell ================= */
-const NAV = [['today', 'Today', 'today'], ['calendar', 'Calendar', 'cal'], ['tasks', 'Tasks', 'task'], ['lists', 'Lists', 'list'], ['house', 'House', 'tool'], ['money', 'Bills', 'bill'], ['projects', 'Projects', 'project'], ['goals', 'Goals', 'goal'], ['meals', 'Meals', 'meal'], ['trips', 'Trips', 'plane'], ['pages', 'Pages', 'page']];
+const NAV = [['today', 'Today', 'today'], ['calendar', 'Calendar', 'cal'], ['tasks', 'Tasks', 'task'], ['lists', 'Lists', 'list'], ['house', 'House', 'tool'], ['chores', 'Chores', 'broom'], ['money', 'Bills', 'bill'], ['projects', 'Projects', 'project'], ['goals', 'Goals', 'goal'], ['meals', 'Meals', 'meal'], ['trips', 'Trips', 'plane'], ['pages', 'Pages', 'page']];
 function counts() {
  const t = today(), mine = r => U.who === 'all' || whoList(r.who).includes(U.who);
  const lt = openTasks().filter(k => k.due && k.due < t && mine(k)).length, td = openTasks().filter(k => k.due === t && mine(k)).length;
  return { tasks: [lt, td], house: [routines().filter(r => routineLate(r) && mine(r)).length, routines().filter(r => r.next === t && mine(r)).length], money: [bills().filter(b => billLate(b)).length, bills().filter(b => !b.paidFor && b.due === t).length] };
 }
 function cntHtml(c) { if (!c) return ''; const [late, due] = c; return late ? `<span class="cnt" aria-label="${late} late">${late}</span>` : due ? `<span class="cnt soft" aria-label="${due} due today">${due}</span>` : ''; }
+// Chores is the House view's second tab, with its own place in the menu.
+const navOn = k => k === 'chores' ? U.view === 'house' && U.houseTab === 'chores' : k === 'house' ? U.view === 'house' && U.houseTab !== 'chores' : U.view === k;
 function renderShell() {
  const v = U.view, C = counts();
  const sync = mode === 'shared' ? (stale ? '<span class="dot wait"></span>Can’t reach the shared space yet' : readOnly ? '<span class="dot off"></span>View only' : '<span class="dot"></span>Shared' + (ME ? ' · you’re ' + esc(pName(ME)) : '')) : mode === 'local' ? '<span class="dot wait"></span>Saving on this device only' : mode === 'gone' ? '<span class="dot off"></span>Disconnected' : 'Connecting…';
  $('side').innerHTML = `<div class="ws"><span class="mark"><svg viewBox="0 0 1024 1024" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M498 872C298 788 166 588 176 298C372 380 494 578 498 872ZM526 872C726 788 858 588 848 298C652 380 530 578 526 872ZM512 110Q535 247 672 270Q535 293 512 430Q489 293 352 270Q489 247 512 110Z"/></svg></span><b>${esc(HOME.name || 'Our home')}</b>${HOME.people.map(p => shape(p.id, 18, p.name)).join('')}</div>
 <button type="button" class="sl" data-act="search"${v === 'search' ? ' aria-current="page"' : ''}>${icon('search')}Search</button>
-${NAV.map(([k, l, ic]) => `<button type="button" class="sl" data-act="nav" data-v="${k}"${v === k ? ' aria-current="page"' : ''}>${icon(ic)}${l}${cntHtml(C[k])}</button>`).join('')}
+${NAV.map(([k, l, ic]) => `<button type="button" class="sl" data-act="nav" data-v="${k}"${navOn(k) ? ' aria-current="page"' : ''}>${icon(ic)}${l}${cntHtml(C[k])}</button>`).join('')}
 <div class="sh"><span>Lists</span><button type="button" data-act="new-list" aria-label="New list">${icon('plus')}</button></div>
 ${lists().map(l => `<button type="button" class="sl" data-act="open-list" data-id="${l.id}">${icon(isGroceryList(l) ? 'cart' : 'list')}${esc(l.title)}<small>${countOf(l) || ''}</small></button>`).join('')}
 <div class="sh"><span>Pages</span><button type="button" data-act="new-page" aria-label="New page">${icon('plus')}</button></div>
@@ -141,7 +143,7 @@ ${hero}
 ${lateN ? section('Late', cards([...lateT.map(r => ({ k: 'task', r })), ...lateR.map(r => ({ k: 'routine', r })), ...lateB.map(r => ({ k: 'bill', r }))], { late: true }), lateN) : ''}
 ${section('Today', its.length ? `<ul class="cards">${its.map(x => card(x, { day: t })).join('')}</ul>` : '<p class="empty">Nothing scheduled today.</p>', its.length || null)}
 ${waitingT.length ? section('Waiting', cards(waitingT.map(r => ({ k: 'task', r }))), waitingT.length) : ''}
-${showReset ? `<button type="button" class="spacecard tile p4" style="width:100%;margin-top:14px;min-height:0;flex-direction:row;align-items:center;gap:14px" data-act="nav" data-v="reset"><span class="gi">${icon('reset')}</span><span style="flex:1;text-align:left"><span class="gb" style="display:block">Sunday reset</span><span class="gs">${HOME.lastReset ? 'Last done ' + esc(dayLabel(HOME.lastReset)) : '10 minutes to plan the week together'}</span></span></button>` : ''}
+${showReset ? `<button type="button" class="spacecard tile p4" style="width:100%;margin-top:14px;min-height:0;flex-direction:row;align-items:center;gap:14px" data-act="nav" data-v="reset"><span class="gi">${icon('reset')}</span><span style="flex:1;text-align:left"><span class="gb" style="display:block">Sunday reset</span><span class="gs">${HOME.lastReset ? 'Last done ' + esc(dayLabel(HOME.lastReset)) : '10 minutes to plan the week together'}${pointsOn() ? ' · ' + weekPoints(thisWeek()) + ' of ' + targetFor(thisWeek()) + ' points this week' : ''}</span></span></button>` : ''}
 <h2><span>Next 7 days</span><button type="button" class="linkish" data-act="nav" data-v="calendar">Calendar</button></h2>${strip}
 ${focusH.length ? section('Habits to check in', `<ul class="cards">${focusH.slice(0, 5).map(habitCard).join('')}</ul>${focusH.length > 5 || habits.length > focusH.length ? `<button type="button" class="btn wide" data-act="gview" data-id="habits">All ${habits.length} habits</button>` : ''}`, focusH.length) : ''}
 ${section('At a glance', `<div class="tiles">
@@ -234,13 +236,16 @@ ${got.length ? `<h2><span>Got</span><button type="button" class="linkish" data-a
 
 /* ================= House ================= */
 const SUGGESTED_ROUTINES = [['Replace HVAC filter', 3, 'months', 'Utility'], ['Check foundation and door frames for new cracks', 3, 'months', 'Whole house'], ['Test smoke and CO alarms', 6, 'months', 'Whole house'], ['Clean gutters', 6, 'months', 'Outside'], ['Pest control', 3, 'months', 'Outside'], ['Flush water heater', 12, 'months', 'Garage'], ['Clean dryer vent', 12, 'months', 'Laundry'], ['Clean fridge coils', 12, 'months', 'Kitchen'], ['Clean dishwasher filter', 1, 'months', 'Kitchen'], ['Deep clean bathrooms', 2, 'weeks', 'Bathrooms'], ['Change bed sheets', 1, 'weeks', 'Bedroom'], ['Mow and edge the lawn', 1, 'weeks', 'Outside']];
+const houseTabs = () => `<div class="seg" role="group" aria-label="House view"><button type="button" data-act="nav" data-v="house" aria-pressed="${U.houseTab !== 'chores'}">${icon('tool', 16)}Jobs</button><button type="button" data-act="nav" data-v="chores" aria-pressed="${U.houseTab === 'chores'}">${icon('broom', 16)}Chores by room</button></div>`;
 function viewHouse() {
+ if (U.houseTab === 'chores') return viewChores();
  const rs = routines().filter(forF), t = today();
  const late = rs.filter(routineLate), soon = rs.filter(r => !routineLate(r) && r.next && r.next <= addDays(t, 14)), later = rs.filter(r => !routineLate(r) && (!r.next || r.next > addDays(t, 14)));
  const book = pages().find(p => p.kind === 'housebook');
  const areas = [...new Set(rs.map(r => r.area).filter(Boolean))];
  return `<div class="headrow"><h1 id="screen-title" tabindex="-1">House</h1><button type="button" class="btn sm primary" data-act="new-routine">${icon('plus', 16)} House job</button></div>
 <p class="lede">Jobs that come back. Tick one off and its next date sets itself.</p>
+${houseTabs()}
 ${whoFilter()}
 <div class="tiles" style="margin-top:16px">
 <button type="button" class="tile p1" data-act="${book ? 'open-rec' : 'house-book'}"${book ? ` data-id="${book.id}"` : ''}><span class="gi">${icon('book')}</span><span class="gn">House book</span><span class="gb">${book ? 'Open' : 'Create it'}</span><span class="gs">Filters, paint, appliances, warranties, contacts</span></button>
@@ -251,6 +256,43 @@ ${late.length ? section('Late', cards(late.map(r => ({ k: 'routine', r })), { la
 ${soon.length ? section('Next two weeks', cards(soon.map(r => ({ k: 'routine', r }))), soon.length) : ''}
 ${later.length ? section('Later', cards(later.map(r => ({ k: 'routine', r }))), later.length) : ''}
 ${areas.length > 1 ? `<p class="note">Rooms: ${areas.map(esc).join(', ')}</p>` : ''}`;
+}
+
+/* ================= Chores ================= */
+const stateTag = s => `<span class="cst st-${s}">${icon(s === 'ok' ? 'M6 12.5l4 4 8-9' : 'clock', 14)}${CHORE_STATE[s]}</span>`;
+function choreCard(r) {
+ const s = choreState(r), late = s === 'late', e = effortOf(r);
+ const who = takesTurns(r) ? turnText(r) : unassigned(r) ? 'Anyone can take it' : 'Taken by ' + whoText(r.who);
+ return `<li class="card ${whoCls(r.who)} chore"><button type="button" class="tick" data-act="routine-done" data-id="${r.id}" aria-label="Done: ${esc(r.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${r.id}"><span class="ttl" dir="auto">${esc(r.title)}</span><span class="sub">${stateTag(s)} · ${r.next ? (late ? 'was due ' : 'next ') + esc(dayLabel(r.next)) : 'no date'}${r.lastDone ? ' · last ' + esc(dayLabel(r.lastDone)) + (r.lastBy ? ' by ' + esc(pName(r.lastBy)) : '') : ''} · ${esc(who)} · ${e ? esc(EFFORT[e][0]) + (pointsOn() ? ', ' + effortPts(r) + (effortPts(r) === 1 ? ' point' : ' points') : '') : 'Effort not set'}</span></button>${shapes(r.who, 20)}${unassigned(r) || late ? `<span class="minis">${unassigned(r) && HOME.people.length > 1 ? `<button type="button" class="mini" data-act="chore-take" data-id="${r.id}">I’ll take it</button>` : ''}${late ? `<button type="button" class="mini" data-act="routine-snooze" data-id="${r.id}">Push a week</button>` : ''}</span>` : ''}</li>`;
+}
+const AWARD_KIND = { routine: 'Chore', task: 'Task', goal: 'Goal', habit: 'Habit', reset: 'Sunday reset' };
+function pointsPanel() {
+ const w = thisWeek(), aw = awardsIn(w), n = weekPoints(w), tg = targetFor(w), done = n >= tg;
+ const past = [1, 2, 3, 4].map(i => addDays(w, -7 * i)).filter(x => awardsIn(x).length);
+ return `<section class="hero p2 meter"><div class="for">${icon('star', 18)} This week, together</div><div class="ttl">${n} of ${tg} points</div><div class="sub">${done ? 'You reached this week’s target. Well done, everyone.' : (tg - n) + ' more to reach this week’s target.'}</div><div class="bar" role="progressbar" aria-label="Points this week" aria-valuemin="0" aria-valuemax="${tg}" aria-valuenow="${n}" aria-valuetext="${n} of ${tg} points"><span style="width:${Math.min(100, Math.round(n / tg * 100))}%"></span></div></section>
+<details class="more"><summary>What counted this week (${aw.length})</summary>${aw.length ? `<ul class="rows">${aw.map(a => `<li><div class="rb">${esc(a.title || AWARD_KIND[a.kind])}<small>${esc(AWARD_KIND[a.kind] || 'Done')} · ${esc(dayLabel(a.day))} · ${esc(pName(a.by))}</small></div><span class="amt">+${awardPts(a)}</span></li>`).join('')}</ul>` : '<p class="note">Nothing yet. Chores, tasks, goals, habit check-ins and the Sunday reset all count.</p>'}</details>
+${past.length ? `<p class="note">${past.map(x => `Week of ${esc(shortDate(x))}: ${weekPoints(x)} of ${targetFor(x)}${weekPoints(x) >= targetFor(x) ? ', target reached' : ''}`).join(' · ')}</p>` : ''}`;
+}
+function pointsSettings() {
+ if (!pointsOn()) return `<h2>Points</h2><p class="note" style="margin-top:0">Optional. Chores, tasks, goals, habit check-ins and the Sunday reset add up to one weekly total for the whole household, toward a target you choose. Nobody is ranked, and missed days cost nothing.</p><div class="btns"><button type="button" class="btn" data-act="points-on" data-id="1">${icon('star', 18)} Turn on points</button></div>`;
+ const w = thisWeek(), nx = addDays(w, 7), step = week => `<div class="tgt"><span>${week === w ? 'This week' : 'Next week'}</span><button type="button" class="round sm" data-act="points-target" data-id="${week}" data-q="-1" aria-label="Lower the target for ${week === w ? 'this' : 'next'} week"${targetFor(week) <= 1 ? ' disabled' : ''}>−</button><b>${targetFor(week)}</b><button type="button" class="round sm" data-act="points-target" data-id="${week}" data-q="1" aria-label="Raise the target for ${week === w ? 'this' : 'next'} week">+</button></div>`;
+ return `<h2>Weekly target</h2>${step(w)}${step(nx)}<p class="note">Small, medium and large chores count 1, 2 and 3 points; anything else you finish counts 1. Skipping or swapping a turn counts nothing.</p><div class="btns"><button type="button" class="btn" data-act="points-on" data-id="0">Turn off points</button></div>`;
+}
+function viewChores() {
+ const rs = routines().filter(forF), t = today(), mins = U.choreMin || 10;
+ const shown = U.choreQuick ? rs.filter(r => effortOf(r) === 'small') : rs;
+ const sug = choreSuggest(rs, mins, t), rooms = choreRooms(shown, t);
+ const late = rs.filter(r => choreState(r, t) === 'late').length;
+ return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Chores</h1><button type="button" class="btn sm primary" data-act="new-chore">${icon('plus', 16)} Chore</button></div>
+<p class="lede">House jobs by room: ${rs.length} ${rs.length === 1 ? 'job' : 'jobs'}${late ? ` · <span class="late">${late} overdue</span>` : ''}. The same jobs as in House, so nothing is entered twice.</p>
+${houseTabs()}
+${whoFilter()}
+${pointsOn() ? pointsPanel() : ''}
+${rs.length ? `<h2><span>Got a few minutes?</span></h2><div class="seg" role="group" aria-label="Time you have" style="margin-top:0">${[[10, '10 minutes'], [30, '30 minutes'], [60, 'An hour']].map(([m, l]) => `<button type="button" data-act="chore-min" data-id="${m}" aria-pressed="${mins === m}">${l}</button>`).join('')}</div>${sug.length ? `<ul class="cards">${sug.map(choreCard).join('')}</ul>` : `<p class="empty">Nothing fits in ${mins === 60 ? 'an hour' : mins + ' minutes'}. Set the effort on your jobs, or pick more time.</p>`}
+<h2><span>By room</span><button type="button" class="linkish" data-act="chore-quick" aria-pressed="${!!U.choreQuick}">${U.choreQuick ? 'Show all jobs' : 'Quick jobs only'}</button></h2>
+${rooms.length ? rooms.map(g => `<section class="room"><h2><span>${esc(g.room || 'No room set')}</span>${stateTag(g.state)}<button type="button" class="linkish" data-act="new-chore" data-id="${esc(g.room)}" aria-label="Add a chore${g.room ? ' to ' + esc(g.room) : ''}">${icon('plus', 16)} Add</button></h2><ul class="cards">${g.jobs.map(choreCard).join('')}</ul></section>`).join('') : '<p class="empty">No quick jobs. Set a job’s effort to Small to see it here.</p>'}`
+ : `<div class="empty" style="margin-top:16px">No chores yet. Add one for a room, like “Wipe sink” in Bathroom, and choose how often and how big it is. <button type="button" class="btn primary wide" data-act="new-chore" data-id="Bathroom">Add a chore</button></div>`}
+${pointsSettings()}`;
 }
 
 /* ================= Bills ================= */
