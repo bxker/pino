@@ -124,3 +124,68 @@ test('ticking a job off passes the turn, and undo puts it back', () => {
   ui.routineTurn(r.id, 'cy');
   assert.deepEqual(plain([ui.R.get(r.id).who, ui.R.get(r.id).turnOf]), [['cy'], 'ben']);
 });
+
+const actions = () => require('./load')(['core.js', 'editor.js', 'views1.js', 'sheets.js', 'actions.js'], ['routineTurn', 'repairTurns', 'drawTurns', 'turnNow'], 'function render() {}');
+
+test('undo after skipping or swapping puts the turn back', () => {
+  const ui = actions();
+  ui.setHome(people(['ana', 'ben', 'cy'])); ui.setMe('ana');
+  const r = job({ turns: ['ana', 'ben', 'cy'], who: ['ana'] });
+  ui.R.set(r.id, r);
+  ui.routineTurn(r.id);
+  assert.deepEqual(plain(ui.R.get(r.id).who), ['ben']);
+  ui.undo();
+  assert.deepEqual(plain([ui.R.get(r.id).who, ui.R.get(r.id).turnOf]), [['ana'], '']);
+  ui.routineTurn(r.id, 'cy');
+  assert.deepEqual(plain([ui.R.get(r.id).who, ui.R.get(r.id).turnOf]), [['cy'], 'ana']);
+  ui.undo();
+  assert.deepEqual(plain([ui.R.get(r.id).who, ui.R.get(r.id).turnOf]), [['ana'], '']);
+});
+
+test('who is set to whose turn it is when it no longer says so', () => {
+  const ui = actions();
+  ui.setHome(people(['ana', 'ben', 'cy'])); ui.setLoaded();
+  const jobs = {
+    gone: job({ id: 'rt_gone', turns: ['dee', 'ben', 'ana'], who: ['dee'] }), // Dee left the household
+    old: job({ id: 'rt_old', turns: ['ana', 'ben'], who: [] }), // turns from before who was kept
+    cover: job({ id: 'rt_cover', turns: ['ana', 'ben'], who: ['cy'], turnOf: 'ana' }),
+    coverGone: job({ id: 'rt_cg', turns: ['ana', 'ben'], who: ['dee'], turnOf: 'ben' }),
+    fine: job({ id: 'rt_fine', turns: ['ana', 'ben'], who: ['ben'] }),
+    plain: job({ id: 'rt_plain', who: [] }),
+  };
+  for (const r of Object.values(jobs)) ui.R.set(r.id, r);
+  const before = Object.fromEntries(Object.values(jobs).map(r => [r.id, ui.R.get(r.id).updatedAt]));
+  ui.repairTurns();
+  const who = id => plain([ui.R.get(id).who, ui.R.get(id).turnOf || '']);
+  assert.deepEqual(who('rt_gone'), [['ben'], '']);
+  assert.deepEqual(who('rt_old'), [['ana'], '']);
+  assert.deepEqual(who('rt_cover'), [['cy'], 'ana']);
+  assert.deepEqual(who('rt_cg'), [['ben'], '']);
+  for (const id of ['rt_cover', 'rt_fine', 'rt_plain']) assert.equal(ui.R.get(id).updatedAt, before[id], id + ' left alone');
+});
+
+test('the swap buttons leave out whoever has the turn', () => {
+  const ui = actions();
+  ui.setHome(people(['ana', 'ben', 'cy']));
+  const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  assert.match(text(ui.turnNow(job({ turns: ['ana', 'ben'], who: [] }))), /Skip this turn Swap to Ben Swap to Cy$/);
+  assert.match(text(ui.turnNow(job({ turns: ['ana', 'ben'], who: ['cy'], turnOf: 'ana' }))), /Skip this turn Back to Ana Swap to Ben$/);
+});
+
+test('the sheet saves the order it shows', () => {
+  const ui = actions();
+  ui.setHome(people(['ana', 'ben', 'cy']));
+  const field = value => ({ value });
+  const form = { dataset: { form: 'routine' }, title: field('Bins'), every: field('1'), unit: field('weeks'), next: field('2099-01-04'), area: field(''), who: field('ben'), turnson: field(''), turns: field(''), links: field('') };
+  const box = { closest: () => form, querySelector: () => null, set innerHTML(h) { this.html = h; const v = n => (h.match(new RegExp(`name="${n}" value="([^"]*)"`)) || [])[1]; form.turnson.value = v('turnson'); form.turns.value = v('turns'); if (v('who') != null) form.who.value = v('who'); } };
+  ui.els['turns-box'] = box;
+  ui.drawTurns('turns-on', { dataset: { id: '1' } });
+  assert.deepEqual([form.turnson.value, form.turns.value], ['1', 'ana,ben,cy']);
+  ui.drawTurns('turn-in', { dataset: { id: 'ana' } });
+  ui.drawTurns('turn-move', { dataset: { id: 'cy', q: '-1' } });
+  assert.equal(form.turns.value, 'cy,ben');
+  ui.U.sheet = { kind: 'routine', id: null };
+  ui.fire('submit', { target: form, preventDefault() {} });
+  const saved = [...ui.R.values()].find(r => r.type === 'routine');
+  assert.deepEqual(plain([saved.title, saved.turns, saved.who, saved.turnOf]), ['Bins', ['cy', 'ben'], ['cy'], '']);
+});
