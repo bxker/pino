@@ -309,6 +309,16 @@ function taskNext(k) {
  while (stepDate(base, i * n, k.unit) <= after) i++;
  return stepDate(base, i * n, k.unit);
 }
+/* ================= tasks waiting on someone ================= */
+// While a task waits, due is the follow-up date and its own deadline and time wait in waitDue and
+// waitTime. Reminders on the server and on devices then follow the follow-up date by themselves.
+const waitState = (k, day = today()) => !k || k.done || !k.waitOn ? '' : k.due && k.due > day ? 'waiting' : 'back';
+function waitSaved({ due, time, waitOn, until }) {
+ waitOn = String(waitOn || '').trim().slice(0, 60);
+ return waitOn ? { waitOn, waitDue: due || '', waitTime: time || '', due: until || addDays(today(), 7), time: '' } : { waitOn: '', waitDue: '', waitTime: '', due: due || '', time: time || '' };
+}
+const waitStop = k => k && k.waitOn ? { waitOn: '', waitDue: '', waitTime: '', due: k.waitDue || '', time: k.waitTime || '' } : {};
+
 /* ================= house jobs that take turns ================= */
 // turns is the order people take a job in; who is whoever has it now. turnOf is set only while
 // someone covers another person's turn, so the order carries on from that person afterwards.
