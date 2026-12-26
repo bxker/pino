@@ -169,7 +169,7 @@ function notesAt() {
 
 /* ---------- the screen ---------- */
 function viewPages() {
- moveFolders();
+ moveFolders(); warmNotes();
  const all = folders(), where = notesAt();
  if (where.at === 'list') U.pfolder = where.place;
  const cur = SMART[U.pfolder] || all.some(f => f.id === U.pfolder) ? U.pfolder : 'all';
@@ -292,7 +292,8 @@ function linkMention(srcId, targetId) {
 // note changes, so someone ticking a task elsewhere costs nothing here. They live in memory only:
 // nothing readable is written to the device or sent anywhere.
 const nIdx = new Map();
-const noteStamp = p => [p.updatedAt || 0, String(p.title || '').length, String(p.body || '').length].join(':');
+// A note's words also hold the names of what it links to, so a rename there counts as a change.
+const noteStamp = p => { const b = String(p.body || ''), names = b.includes('[[') ? [...b.matchAll(WIKI)].map(m => (R.get(m[1]) || {}).title || '').join('\u0003') : ''; return [p.updatedAt || 0, String(p.title || '').length, b.length, names].join(':'); };
 function noteEntry(p) {
  const stamp = noteStamp(p), had = nIdx.get(p.id); if (had && had.stamp === stamp) return had;
  const text = wikiText(p.body), plain = plainText(text);
@@ -304,6 +305,13 @@ let nSweep = 0;
 function notesIndex() {
  if (++nSweep % 50 === 0) for (const id of nIdx.keys()) if (!R.has(id)) nIdx.delete(id);
  return nIdx;
+}
+// Opening Notes works the words out while the device is idle, so the first search is quick.
+let nWarm = false;
+function warmNotes() {
+ if (nWarm) return; nWarm = true;
+ const run = () => { nWarm = false; for (const p of [...pages(), ...attachedNotes()]) noteEntry(p); };
+ if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2000 }); else setTimeout(run, 300);
 }
 // Every word has to be there; #word asks for that tag. Best first: the title starts with it, the
 // title has it, a heading has it, then the text; pinned before others, newer before older.
@@ -328,7 +336,7 @@ const hitWhere = p => p.attached ? recordName(p) : folderOf(p) ? pathText(folder
 function notesResults(q) {
  const found = searchNotes(q), words = foldText(q).split(/\s+/).filter(w => w && !w.startsWith('#'));
  const jump = found.filter(h => h.inTitle).slice(0, 6), text = found.filter(h => !h.inTitle);
- const row = h => `<li><button type="button" class="nx-srow" data-act="${hitAct(h.p)}" data-id="${h.p.id}"><b dir="auto">${markWords(h.p.title || 'Untitled', words)}</b><span class="nx-where">${icon(h.p.attached ? h.p.icon : folderOf(h.p) ? 'folder' : 'page', 13)} ${esc(hitWhere(h.p))}</span>${snipOf(h) ? `<span class="snip" dir="auto">${snipOf(h)}</span>` : ''}</button></li>`;
+ const row = h => { const sn = snipOf(h); return `<li><button type="button" class="nx-srow" data-act="${hitAct(h.p)}" data-id="${h.p.id}"><b dir="auto">${markWords(h.p.title || 'Untitled', words)}</b><span class="nx-where">${icon(h.p.attached ? h.p.icon : folderOf(h.p) ? 'folder' : 'page', 13)} ${esc(hitWhere(h.p))}</span>${sn ? `<span class="snip" dir="auto">${sn}</span>` : ''}</button></li>`; };
  const exact = found.some(h => foldText(h.p.title || '') === foldText(q.trim()));
  return `<div class="seg nx-scope" role="group" aria-label="Search in"><button type="button" aria-pressed="true">Notes</button><button type="button" aria-pressed="false" data-act="nsearch-all">All of Vesta</button></div>
 ${jump.length ? `<h2 class="nx-sec">Jump to</h2><ul class="nx-hits">${jump.map(row).join('')}</ul>` : ''}

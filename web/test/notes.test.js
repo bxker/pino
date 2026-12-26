@@ -315,3 +315,12 @@ test('A note’s words are worked out again only when that note changes, and Ctr
  assert.equal(key({ id: '', isContentEditable: true, closest: () => null }), false, 'not while writing');
  assert.equal(key({ id: 'x', isContentEditable: false, closest: sel => (sel === 'input,textarea,select' ? {} : null) }), false, 'not in a box');
 });
+
+test('Renaming a linked note updates what search finds in the notes that link to it', () => {
+ const a = app();
+ a.note('reno', 'Kitchen reno', {});
+ a.note('dw', 'Dishwasher', { body: 'For the [[reno|Kitchen reno]]', updatedAt: 1 });
+ assert.equal(a.searchNotes('remodel').length, 0);
+ a.R.set('reno', { ...a.R.get('reno'), title: 'Kitchen remodel', updatedAt: 2 });
+ same(a.searchNotes('remodel').map(h => h.p.id).sort(), ['dw', 'reno']);
+});
