@@ -53,8 +53,10 @@ ${notesField(k.notes)}
 // Waiting on someone outside the household: the task leaves the open ones until the follow-up date.
 function waitField(k) {
  const on = !!k.waitOn && !k.done;
- return `<details class="more wait"${on ? ' open' : ''}><summary>${on ? 'Waiting on ' + esc(k.waitOn) : 'Waiting on someone?'}</summary>
+ const warn = on ? waitWarn(k.waitDue, k.due) : '';
+ return `<details class="more wait" id="wait-box"${on ? ' open' : ''}><summary>${on ? 'Waiting on ' + esc(k.waitOn) : 'Waiting on someone?'}</summary>
 <div class="two"><label class="field"><span>Waiting on</span><input type="text" name="waitOn" value="${esc(on ? k.waitOn : '')}" maxlength="60" placeholder="The plumber, Bob’s Roofing…"></label><label class="field"><span>Follow up on</span><input type="date" name="waitUntil" value="${esc(on ? k.due : addDays(today(), 7))}"></label></div>
+<p class="note late" id="wait-warn" style="margin-top:6px"${warn ? '' : ' hidden'}>${esc(warn)}</p>
 <p class="note" style="margin-top:6px">${on ? `It comes back with “Follow up with ${esc(k.waitOn)}” on that date.` : 'It leaves your open tasks and comes back on the follow-up date.'}</p>${on ? `<div class="minis"><button type="button" class="mini" data-act="wait-stop" data-id="${k.id}">Stop waiting</button></div>` : ''}</details>`;
 }
 function sheetGoal(id) {
@@ -266,7 +268,7 @@ function buildIcs(o) {
   if (a && a !== 'none') L.push(...alarm(':-PT' + (+a) + 'M', e.title));
   L.push('END:VEVENT');
  }
- if (o.tasks) for (const k of openTasks()) if (k.due) allDay(k.id, k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
+ if (o.tasks) for (const k of openTasks()) if (k.waitDue || k.due) allDay(k.id, k.waitOn && k.waitDue ? k.waitDue : k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
  if (o.bills) for (const b of bills()) if (!b.paidFor && b.due) allDay(b.id, b.due, 'Pay ' + b.title + (b.amount ? ' ' + money(b.amount) : '') + (b.autopay ? ' (autopay)' : ''), '', ';RELATED=START:-PT15H', b.repeat && RR[b.repeat] ? RR[b.repeat] : '');
  if (o.routines) for (const r of routines()) if (r.next) allDay(r.id, r.next, r.title, 'Every ' + r.every + ' ' + r.unit + (r.area ? ' · ' + r.area : ''), ';RELATED=START:PT9H');
  for (const g of goals()) {

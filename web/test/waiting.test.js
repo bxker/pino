@@ -40,7 +40,7 @@ test('the card says who it waits on, and "Follow up with" once it is back', () =
   app.setHome({ name: 'H', people: [{ id: 'ana', name: 'Ana', c: 0 }] });
   const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const waiting = text(app.card({ k: 'task', r: task({ waitOn: 'Bob', waitDue: '2099-02-01', due: '2099-01-12' }) }));
-  assert.match(waiting, /Waiting on Bob · follow up /);
+  assert.match(waiting, /Waiting on Bob · due .* · follow up /);
   assert.match(waiting, /Stop waiting/);
   const back = text(app.card({ k: 'task', r: task({ waitOn: 'Bob', due: '2000-01-12' }) }, { late: true }));
   assert.match(back, /Follow up with Bob · Late since /);
@@ -70,4 +70,69 @@ test('finishing a waiting task ends the wait, and undo brings the wait back', ()
   assert.deepEqual([ui.R.get(r.id).due, ui.R.get(r.id).waitOn], ['2099-03-01', '']);
   ui.undo();
   assert.deepEqual([ui.R.get(r.id).due, ui.R.get(r.id).waitOn], ['2099-01-12', 'Bob']);
+});
+
+const pageApp = () => {
+  const ui = require('./load')(['core.js', 'editor.js', 'views1.js', 'sheets.js', 'actions.js'], ['viewTasks', 'viewToday', 'waitField', 'waitLate', 'waitWarn', 'counts', 'card'], 'function render() {}');
+  ui.setHome({ name: 'H', people: [{ id: 'ana', name: 'Ana', c: 0 }] }); ui.setMe('ana');
+  return ui;
+};
+const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const ymdIn = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const field = value => ({ value });
+const taskForm = o => ({ dataset: { form: 'task' }, title: field('Fix the gutter'), due: field(''), time: field(''), repeat: field(''), every: field('2'), unit: field('weeks'), who: field('ana'), project: field(''), links: field(''), waitOn: field(''), waitUntil: field(''), ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, field(v)])) });
+
+test('a deadline that passes during the wait shows, and counts as late', () => {
+  const ui = pageApp();
+  assert.equal(ui.waitLate(task({ waitOn: 'Bob', waitDue: ymdIn(-1), due: ymdIn(5) })), true);
+  assert.equal(ui.waitLate(task({ waitOn: 'Bob', waitDue: ymdIn(1), due: ymdIn(5) })), false);
+  assert.equal(ui.waitLate(task({ waitOn: 'Bob', waitDue: '', due: ymdIn(5) })), false);
+  assert.match(text(ui.card({ k: 'task', r: task({ waitOn: 'Bob', waitDue: '2099-01-20', due: '2099-01-12' }) })), /Waiting on Bob · due .* · follow up /);
+  ui.R.set('tk_late', task({ id: 'tk_late', title: 'Gutter', waitOn: 'Bob', waitDue: ymdIn(-1), due: ymdIn(5) }));
+  ui.R.set('tk_wait', task({ id: 'tk_wait', title: 'Roof', waitOn: 'Cy', waitDue: ymdIn(9), due: ymdIn(5) }));
+  ui.R.set('tk_open', task({ id: 'tk_open', title: 'Paint', due: ymdIn(2) }));
+  const page = text(ui.viewTasks());
+  assert.match(page, /2 open · 1 waiting · 1 late/);
+  assert.match(page, /Late 1 Gutter Waiting on Bob · late since Yesterday · follow up .*Paint.*Waiting 1 Roof Waiting on Cy · due .* · follow up /);
+  assert.deepEqual([...ui.counts().tasks], [1, 0]);
+  const today = text(ui.viewToday());
+  assert.match(today, /Late 1 Gutter/);
+  assert.match(today, /Waiting 1 Roof/);
+  assert.doesNotMatch(today, /Next up Roof/);
+});
+
+test('the sheet warns when the follow-up comes after the due date', () => {
+  const ui = pageApp();
+  assert.match(ui.waitWarn('2099-01-10', '2099-01-12'), /after it’s due/);
+  assert.equal(ui.waitWarn('2099-01-12', '2099-01-12'), '');
+  assert.equal(ui.waitWarn('', '2099-01-12'), '');
+  const on = text(ui.waitField(task({ waitOn: 'Bob', waitDue: '2099-01-10', due: '2099-01-12' })));
+  assert.match(on, /^Waiting on Bob Waiting on Follow up on .*after it’s due.*Stop waiting$/);
+  const off = ui.waitField(task({}));
+  assert.match(text(off), /^Waiting on someone\?/);
+  assert.doesNotMatch(off, /<details[^>]* open/);
+});
+
+test('the sheet starts and stops a wait, and a repeating task keeps its own dates', () => {
+  const ui = pageApp();
+  ui.U.sheet = { kind: 'task', id: null };
+  ui.fire('submit', { target: taskForm({ due: '2099-01-20', time: '09:00', waitOn: 'Bob', waitUntil: '2099-01-12' }), preventDefault() {} });
+  const k = [...ui.R.values()].find(r => r.type === 'task');
+  assert.deepEqual([k.waitOn, k.waitDue, k.waitTime, k.due, k.time], ['Bob', '2099-01-20', '09:00', '2099-01-12', '']);
+  // saved again with the same fields: still waiting, the deadline kept
+  ui.U.sheet = { kind: 'task', id: k.id };
+  ui.fire('submit', { target: taskForm({ due: '2099-01-20', time: '09:00', waitOn: 'Bob', waitUntil: '2099-01-14' }), preventDefault() {} });
+  assert.deepEqual([ui.R.get(k.id).waitDue, ui.R.get(k.id).due], ['2099-01-20', '2099-01-14']);
+  // cleared: not waiting, due as typed
+  ui.U.sheet = { kind: 'task', id: k.id };
+  ui.fire('submit', { target: taskForm({ due: '2099-01-20', time: '09:00', waitOn: '', waitUntil: '2099-01-14' }), preventDefault() {} });
+  assert.deepEqual([ui.R.get(k.id).waitOn, ui.R.get(k.id).due, ui.R.get(k.id).time], ['', '2099-01-20', '09:00']);
+  // a repeating task keeps counting from its own date while it waits
+  ui.U.sheet = { kind: 'task', id: null };
+  ui.fire('submit', { target: taskForm({ title: 'Filter', due: '2099-02-01', repeat: '1 months' }), preventDefault() {} });
+  const rep = [...ui.R.values()].find(r => r.title === 'Filter');
+  assert.equal(rep.from, '2099-02-01');
+  ui.U.sheet = { kind: 'task', id: rep.id };
+  ui.fire('submit', { target: taskForm({ title: 'Filter', due: '2099-02-01', repeat: '1 months', waitOn: 'Bob', waitUntil: '2099-01-25' }), preventDefault() {} });
+  assert.deepEqual([ui.R.get(rep.id).from, ui.R.get(rep.id).waitDue, ui.R.get(rep.id).due], ['2099-02-01', '2099-02-01', '2099-01-25']);
 });
