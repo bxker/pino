@@ -339,3 +339,10 @@ test('Lists nest by two spaces, code keeps what was typed, and the / menu filter
  same(a.slashMatches('note').map(x => x[0]), ['wiki']);
  same(a.slashMatches('zzz'), []);
 });
+
+test('Escape leaves the note’s text, except in a sheet, where it still closes the sheet', () => {
+ const a = app();
+ const press = inSheet => { let blurred = false; const ed = { closest: sel => (sel === '#sheet' && inSheet ? {} : null), blur() { blurred = true; } }; a.fire('keydown', { key: 'Escape', target: { closest: sel => (sel === '.ed' ? ed : null) }, preventDefault() {}, stopImmediatePropagation() {} }); return blurred; };
+ assert.equal(press(false), true);
+ assert.equal(press(true), false);
+});

@@ -169,12 +169,17 @@ function slashDraw() {
  if (!html) { if (m) m.remove(); if (!html && slash && slash.q) slash = null; return; }
  if (!m) { m = document.createElement('div'); m.id = 'smenu'; m.className = 'smenu'; m.setAttribute('role', 'listbox'); m.setAttribute('aria-label', 'Turn into'); document.body.append(m); }
  m.innerHTML = html;
- const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : slash.ed.getBoundingClientRect();
+ // Screen readers follow the picked row while focus stays in the text.
+ const on = m.querySelector('.on'); slash.ed.setAttribute('aria-controls', 'smenu'); if (on) slash.ed.setAttribute('aria-activedescendant', on.id); else slash.ed.removeAttribute('aria-activedescendant');
+ // Safari often gives an empty line's cursor no box: then use the line's own.
+ const sel = getSelection();
+ let r = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+ if (!r || (!r.width && !r.height && !r.top && !r.left)) { let n = slash.node; while (n && n.nodeType !== 1) n = n.parentNode; r = (n && slash.ed.contains(n) ? n : slash.ed).getBoundingClientRect(); }
  const h = m.offsetHeight || 300, below = r.bottom + 6 + h < innerHeight;
  m.style.top = Math.max(8, below ? r.bottom + 6 : r.top - h - 6) + 'px';
  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
 }
-function slashClose() { slash = null; const m = document.getElementById('smenu'); if (m) m.remove(); }
+function slashClose() { if (slash) { slash.ed.removeAttribute('aria-activedescendant'); slash.ed.removeAttribute('aria-controls'); } slash = null; const m = document.getElementById('smenu'); if (m) m.remove(); }
 function slashPick(k) {
  const s0 = slash; if (!s0) return; slashClose();
  const ed = s0.ed, sel = getSelection(); ed.focus();
@@ -182,7 +187,8 @@ function slashPick(k) {
  if (document.contains(s0.node)) { const r = document.createRange(); r.setStart(s0.node, s0.at); r.setEnd(s0.node, Math.min(s0.node.data.length, s0.at + 1 + s0.q.length)); sel.removeAllRanges(); sel.addRange(r); document.execCommand('delete'); }
  edCmd(k, ed);
 }
-document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('#smenu')) e.preventDefault(); else if (slash) slashClose(); });
+// Pressing a row mustn't take focus from the text first, or the menu would close before the tap lands.
+for (const t of ['pointerdown', 'mousedown']) document.addEventListener(t, e => { if (e.target.closest && e.target.closest('#smenu')) e.preventDefault(); else if (slash && !(e.target.closest && e.target.closest('.ed') === slash.ed)) slashClose(); });
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#smenu [data-slash]'); if (b) { e.preventDefault(); slashPick(b.dataset.slash); } });
 document.addEventListener('mousedown', e => { const b = e.target.closest('.rte .tb button'); if (b) e.preventDefault(); });
 document.addEventListener('click', e => {
@@ -200,6 +206,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' || (e.key === 'Tab' && hits.length)) { e.preventDefault(); slashPick(hits[slash.i][0]); return; }
   if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); slashClose(); return; }
  }
+ // Escape leaves the text, so the keyboard can move on (in a sheet, Escape still closes the sheet).
+ if (e.key === 'Escape' && !ed.closest('#sheet')) { e.preventDefault(); ed.blur(); return; }
  // Tab and Shift-Tab move a list item in and out. Elsewhere Tab leaves the editor, as usual.
  if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey && closestIn(ed, 'li')) { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); listsCl(ed); edChanged(ed); return; }
  if ((e.metaKey || e.ctrlKey) && /^[bik]$/i.test(e.key)) { e.preventDefault(); const k = e.key.toLowerCase(); edCmd(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'link', ed.closest('.rte').querySelector('.tb button')); return; }
@@ -227,7 +235,7 @@ document.addEventListener('input', e => {
   if (n !== slash.node || sel.anchorOffset <= slash.at || n.data[slash.at] !== '/') slashClose();
   else { slash.q = n.data.slice(slash.at + 1, sel.anchorOffset); slash.i = 0; if (/\s/.test(slash.q) || slash.q.length > 20) slashClose(); else slashDraw(); }
  }
- if (e.inputType === 'insertText' && e.data === '/' && !closestIn(ed, 'pre')) {
+ if (/^insert(Text|CompositionText)$/.test(e.inputType) && e.data && e.data.slice(-1) === '/' && !closestIn(ed, 'pre')) {
   const sel = getSelection(), n = sel.anchorNode, at = sel.anchorOffset - 1;
   if (n && n.nodeType === 3 && at >= 0 && (at === 0 || /\s/.test(n.data[at - 1].replace(/\u00a0/g, ' ')))) { slash = { ed, node: n, at, q: '', i: 0 }; slashDraw(); }
  }
@@ -245,6 +253,17 @@ document.addEventListener('input', e => {
    if (hit && !closestIn(ed, 'li')) { for (let i = 0; i < hit[0].length; i++) document.execCommand('delete'); edCmd(hit[1], ed.closest('.rte').querySelector('.tb button')); return; }
   }
  }
+ edChanged(ed);
+});
+// Dropped text goes in as plain text where it was dropped, as a paste does, never as markup.
+document.addEventListener('drop', e => {
+ const ed = e.target.closest && e.target.closest('.ed'); if (!ed || !e.dataTransfer) return;
+ e.preventDefault();
+ const t = e.dataTransfer.getData('text/plain'); if (!t) return;
+ const p = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : document.caretPositionFromPoint ? (pos => { if (!pos) return null; const r = document.createRange(); r.setStart(pos.offsetNode, pos.offset); return r; })(document.caretPositionFromPoint(e.clientX, e.clientY)) : null;
+ ed.focus();
+ if (p && ed.contains(p.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(p); }
+ document.execCommand('insertText', false, t);
  edChanged(ed);
 });
 document.addEventListener('paste', e => { const ed = e.target.closest && e.target.closest('.ed'); if (!ed) return; e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, t); });
