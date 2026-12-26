@@ -66,8 +66,9 @@ const areaIcon = a => (AREAS[a] || [0, 'goal'])[1];
 const STATUS = ['Backlog', 'Planned', 'In progress', 'Done'];
 const PSTATUS = ['Idea', 'Planning', 'In progress', 'On hold', 'Done'];
 const CAD = ['', 'Daily', 'Weekly', 'Biweekly', 'Monthly', 'Quarterly'];
-const TYPE = { task: ['Task', 'task', 'p4'], event: ['Event', 'cal', 'p0'], item: ['List item', 'cart', 'p2'], list: ['List', 'list', 'p2'], goal: ['Goal', 'goal', 'p4'], meal: ['Dinner', 'meal', 'p3'], page: ['Page', 'page', 'p1'], routine: ['House job', 'tool', 'p2'], bill: ['Bill', 'bill', 'p1'], project: ['Project', 'project', 'p3'], trip: ['Trip', 'plane', 'p0'], pack: ['Packing item', 'pack', 'p0'], recipe: ['Recipe', 'recipe', 'p3'] };
+const TYPE = { task: ['Task', 'task', 'p4'], event: ['Event', 'cal', 'p0'], item: ['List item', 'cart', 'p2'], list: ['List', 'list', 'p2'], goal: ['Goal', 'goal', 'p4'], meal: ['Dinner', 'meal', 'p3'], page: ['Note', 'page', 'p1'], routine: ['House job', 'tool', 'p2'], bill: ['Bill', 'bill', 'p1'], project: ['Project', 'project', 'p3'], trip: ['Trip', 'plane', 'p0'], pack: ['Packing item', 'pack', 'p0'], recipe: ['Recipe', 'recipe', 'p3'] };
 const tName = k => (TYPE[k] || ['Item'])[0];
+const recordName = r => r.type === 'goal' && r.cadence ? 'Habit' : tName(r.type);
 const tIcon = k => (TYPE[k] || [0, 'page'])[1];
 const tCls = r => r.type === 'goal' ? areaCls(r.category) : (TYPE[r.type] || [0, 0, 'pn'])[2];
 const LINKABLE = ['task', 'event', 'goal', 'project', 'trip', 'bill', 'routine', 'page', 'recipe', 'list', 'meal'];
@@ -197,7 +198,8 @@ const isEveryone = w => whoList(w).length >= HOME.people.length;
 const whoCls = w => { const l = whoList(w); return l.length === 1 ? pc(l[0]) : 'pn'; };
 const whoText = w => isEveryone(w) && HOME.people.length > 1 ? (HOME.people.length > 2 ? 'Everyone' : 'Both of us') : whoList(w).map(id => id === me() && ME ? 'You' : pName(id)).join(' & ');
 const shapes = (w, sz) => whoList(w).map(id => shape(id, sz)).join('');
-const forF = r => U.who === 'all' || whoList(r.who).includes(U.who);
+const forWho = (r, who) => who === 'all' || whoList(r.who).includes(who);
+const forF = r => forWho(r, U.who);
 
 /* ================= queries ================= */
 const of = t => { const out = []; for (const r of R.values()) if (r.type === t) out.push(r); return out; };
@@ -217,7 +219,12 @@ const trips = () => of('trip').sort((a, b) => (a.start || '9').localeCompare(b.s
 // Lists from before there was a choice have no kind, and go by their name.
 const groceryName = t => /groc|food|super|market|costco/i.test(t || '');
 const isGroceryList = l => !!l && !isPlainList(l) && (l.kind === 'grocery' || (!l.kind && groceryName(l.title)));
-const groceryList = () => lists().find(isGroceryList) || lists().find(l => !isPlainList(l));
+const shoppingLists = () => lists().filter(isGroceryList);
+function groceryList() {
+ const shopping = shoppingLists();
+ return shopping.find(l => l.id === U.shoppingId) || shopping[0] || lists().find(l => !isPlainList(l));
+}
+const unshoppedMeals = base => of('meal').filter(m => m.date >= base && m.date < addDays(base, 7) && !m.shopped && /[^,\s]/.test(m.ingredients || ''));
 function eventOn(e, day) {
  if (!e.date) return false;
  if (e.date === day) return true;
@@ -231,15 +238,15 @@ function eventOn(e, day) {
 const taskLate = t => (!t.done && !!t.due && t.due < today()) || waitLate(t);
 const routineLate = r => r.next && r.next < today();
 const billLate = b => !b.paidFor && b.due && b.due < today() && !b.autopay;
-function itemsOn(day) {
+function itemsOn(day, who = U.who) {
  const out = [], t = today();
- for (const e of of('event')) if (eventOn(e, day) && forF(e)) out.push({ k: 'event', r: e, t: e.start || '', title: e.title, who: e.who });
- for (const k of tasks()) if (!k.done && k.due === day && forF(k)) out.push({ k: 'task', r: k, t: k.time || '97', title: k.title, who: k.who });
- for (const r of routines()) if (r.next === day && forF(r)) out.push({ k: 'routine', r, t: '96', title: r.title, who: r.who });
- for (const b of bills()) if (b.due === day && forF(b)) out.push({ k: 'bill', r: b, t: '95', title: b.title, who: b.who });
- for (const g of goals()) if (!g.cadence && g.due === day && g.status !== 'Done' && forF(g)) out.push({ k: 'goal', r: g, t: '98', title: g.title, who: g.who });
- for (const m of of('meal')) if (m.date === day && (U.who === 'all' || !m.cook || m.cook === U.who)) out.push({ k: 'meal', r: m, t: '18:30z', title: m.title, who: m.cook ? [m.cook] : [] });
- for (const tr of trips()) if (tr.start && tr.start <= day && day <= (tr.end || tr.start) && forF(tr)) out.push({ k: 'trip', r: tr, t: '00', title: tr.title, who: tr.who });
+ for (const e of of('event')) if (eventOn(e, day) && forWho(e, who)) out.push({ k: 'event', r: e, t: e.start || '', title: e.title, who: e.who });
+ for (const k of tasks()) if (!k.done && k.due === day && forWho(k, who)) out.push({ k: 'task', r: k, t: k.time || '97', title: k.title, who: k.who });
+ for (const r of routines()) if (r.next === day && forWho(r, who)) out.push({ k: 'routine', r, t: '96', title: r.title, who: r.who });
+ for (const b of bills()) if (b.due === day && forWho(b, who)) out.push({ k: 'bill', r: b, t: '95', title: b.title, who: b.who });
+ for (const g of goals()) if (!g.cadence && g.due === day && g.status !== 'Done' && forWho(g, who)) out.push({ k: 'goal', r: g, t: '98', title: g.title, who: g.who });
+ for (const m of of('meal')) if (m.date === day && (who === 'all' || !m.cook || m.cook === who)) out.push({ k: 'meal', r: m, t: '18:30z', title: m.title, who: m.cook ? [m.cook] : [] });
+ for (const tr of trips()) if (tr.start && tr.start <= day && day <= (tr.end || tr.start) && forWho(tr, who)) out.push({ k: 'trip', r: tr, t: '00', title: tr.title, who: tr.who });
  return out.sort((a, b) => a.t.localeCompare(b.t));
 }
 
@@ -257,7 +264,7 @@ function subOf(r) {
  if (r.type === 'task') return r.done ? 'Done' : r.due ? 'Due ' + dayLabel(r.due) + (r.every ? ' · ' + everyText(r) : '') : 'Task';
  if (r.type === 'bill') return money(r.amount) + (r.due ? ' · due ' + dayLabel(r.due) : '');
  if (r.type === 'routine') return 'Every ' + r.every + ' ' + r.unit + (r.next ? ' · next ' + dayLabel(r.next) : '');
- if (r.type === 'goal') return r.category || 'Goal';
+ if (r.type === 'goal') return r.category || recordName(r);
  if (r.type === 'trip') return r.start ? shortDate(r.start) : 'Trip';
  if (r.type === 'project') return r.status || 'Project';
  return tName(r.type);
@@ -266,9 +273,9 @@ function chip(r, removable) {
  return `<span class="lchip ${tCls(r)}"><button type="button" class="lbtn" data-act="open-rec" data-id="${r.id}">${icon(tIcon(r.type))}<span>${esc(r.title || 'Untitled')}</span></button>${removable ? `<button type="button" class="rm" data-act="unlink" data-id="${r.id}" aria-label="Remove link to ${esc(r.title)}">${icon('x', 14)}</button>` : ''}</span>`;
 }
 function linksBlock(r, title) {
- const out = linksOf(r).map(id => R.get(id)), back = backlinks(r.id).filter(b => !linksOf(r).includes(b.id) && !(r.type === 'project' && b.type === 'task' && b.project === r.id) && !(r.type === 'trip' && (b.type === 'pack' || b.trip === r.id)));
+ const out = linksOf(r).map(id => R.get(id)), back = backlinks(r.id).filter(b => !linksOf(r).includes(b.id) && !(['project', 'trip'].includes(r.type) && b.type === 'task' && b.project === r.id) && !(r.type === 'trip' && (b.type === 'pack' || b.trip === r.id)));
  return `<h2><span>${title || 'Linked'}</span><button type="button" class="linkish" data-act="pick-link" data-id="${r.id}">${icon('link', 16)} Link something</button></h2>
-<div class="links" data-linkbox="${r.id}">${out.map(x => chip(x, true)).join('')}${back.map(x => chip(x, false)).join('')}${!out.length && !back.length ? '<p class="note" style="margin:0">Nothing linked yet. Link events, tasks, bills, pages and more so they show up together.</p>' : ''}</div>`;
+<div class="links" data-linkbox="${r.id}">${out.map(x => chip(x, true)).join('')}${back.map(x => chip(x, false)).join('')}${!out.length && !back.length ? '<p class="note" style="margin:0">Nothing linked yet. Link events, tasks, bills, notes and more so they show up together.</p>' : ''}</div>`;
 }
 const linkBadge = r => { const n = related(r).length; return n ? `<span class="lk">${icon('link')}${n}</span>` : ''; };
 
@@ -504,8 +511,8 @@ const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === '
 /* ================= ui state ================= */
 const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more', 'search'];
 const U = { view: 'today', who: 'all', calDay: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, resetStep: 0, actWho: 'all', houseTab: 'jobs', choreMin: 10, choreQuick: false };
-try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
-const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
+try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'shoppingId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
+const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, shoppingId: U.shoppingId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
 
 /* ================= theme (per device) ================= */
 let THEME = 'auto';

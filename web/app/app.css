@@ -413,7 +413,8 @@ td.t{font-weight:600}
 .err{color:var(--late);font-size:14px;margin:10px 0 0;font-weight:600}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--dock) + 12px);z-index:30;width:min(calc(100% - 32px),26rem);background:var(--ink);color:var(--bg);display:none;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 12px 18px;font-size:15px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.22)}
 @media(min-width:860px){#toast{bottom:28px}}
-#toast.show{display:flex}
+#toast.show{display:flex;pointer-events:none}
+#toast button{pointer-events:auto}
 #toast button{background:var(--bg);color:var(--ink);border:0;border-radius:18px;min-height:36px;padding:0 14px;font-weight:600;flex:none}
 
 /* ---------- v2 additions ---------- */
@@ -648,9 +649,47 @@ body.signin main{padding-bottom:32px}
 .filters select{width:auto;max-width:100%;min-height:38px;margin-top:14px;font-size:14px;padding-block:6px}
 
 .tile .gn{color:var(--ink2);font-size:13px;margin-top:6px}
-.spacecard{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:16px 18px;margin-top:10px}
-.spacecard:hover{border-color:var(--brand)}
 @media(max-width:350px){
  .people-filter button{padding:0 7px;font-size:12px}
  .people-filter button[data-id=all] svg{display:none}
+}
+
+/* Household menu and shared workspaces */
+.mobile-status button{gap:5px}
+.mobile-status button svg{transform:rotate(90deg)}
+.menu-row{display:flex;align-items:center;gap:12px;padding:14px 4px;border:0;background:none;font-weight:550;color:var(--ink);width:100%;text-align:left;overflow-wrap:anywhere}
+.menu-row small{display:block;font-size:13px;font-weight:400;color:var(--ink2);margin-top:3px}
+.menu-row svg{flex:none;color:var(--brand)}
+.menu-row svg:last-child{margin-left:auto;color:var(--ink2)}
+.menu-row+.menu-row{border-top:1px solid var(--line)}
+.menu-row:hover,.project-row:hover{color:var(--brand);background:var(--surf)}
+.tiles+.menu-row,.home-tools{margin-top:20px}
+.home-tools{display:flex;gap:14px}
+.home-tools .menu-row{border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;gap:8px}
+.home-tools .menu-row:hover{border-color:var(--brand)}
+.seg+.cards,.filters+.empty,.seg+.empty{margin-top:14px}
+.filters select{max-width:min(100%,19rem)}
+.checklist .cards{margin-top:10px}
+.project-list,.project-row{margin-top:16px}
+.project-row{display:grid;grid-template-columns:auto 1fr auto auto;gap:14px;align-items:center;background:var(--paper);border-radius:14px;border:1px solid var(--line);padding:18px;text-align:left;width:100%}
+.project-state{display:flex;align-items:flex-end;flex-direction:column;gap:6px;color:var(--ink2)}
+.project-row .badge{background:var(--pbg);color:var(--pon);font-weight:550}
+.project-row .bar{display:block;max-width:220px;height:5px;margin-top:9px}
+.project-row .summary-icon{height:42px;width:42px}
+.project-row>svg{color:var(--ink2)}
+.project-name{overflow-wrap:anywhere}
+.shopping-tools{display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap;margin-top:14px;color:var(--brand);overflow-wrap:anywhere}
+.shopping-tools .linkish{display:flex;align-items:center;gap:6px;min-height:36px}
+.shopping-tools .btn,.shopping-tools select{margin-left:auto;max-width:100%;width:auto;min-height:38px;font-size:14px;padding-block:6px}
+.shopping-tools select{max-width:min(100%,18rem)}
+.shopping-tools .btn{background:var(--brandbg)}
+@media(max-width:580px){
+ .home-tools{flex-direction:column;gap:8px}
+ .project-row{grid-template-columns:auto 1fr auto;gap:10px;padding:13px}
+ .project-row .summary-icon{width:35px;height:35px}
+ .project-state{grid-column:2/-1;flex-direction:row;align-items:center;flex-wrap:wrap}
+ .project-row>svg{grid-column:3;grid-row:1}
+ .shopping-tools .btn,.shopping-tools select{margin:0}
+ .dhead .chips{gap:8px}
+ .dhead select{color:var(--ink);max-width:100%}
 }

@@ -2,41 +2,74 @@
 /* ================= Projects ================= */
 const spent = p => (p.expenses || []).reduce((s, e) => s + (+e.amt || 0), 0);
 function projTasks(p) { return tasks().filter(k => k.project === p.id); }
+function projectRow(p) {
+ const trip = p.type === 'trip', ts = projTasks(p), done = ts.filter(t => t.done).length;
+ const pack = trip ? of('pack').filter(i => i.trip === p.id) : [];
+ const meta = [trip ? p.where : p.area, trip && p.start ? shortDate(p.start) : '', p.due ? 'Finish by ' + shortDate(p.due) : '',
+  ts.length ? done + '/' + ts.length + ' tasks' : 'No tasks', pack.length ? pack.filter(i => !i.done).length + ' to pack' : ''];
+ const cost = spent(p), budget = +p.budget || 0;
+ return `<button type="button" class="project-row ${trip ? 'p0' : 'p3'}" data-act="open-rec" data-id="${p.id}">
+ <span class="summary-icon">${icon(trip ? 'plane' : 'folder', 20)}</span>
+ <span class="project-name"><span class="ttl">${esc(p.title)}</span><span class="sub">${esc(meta.filter(Boolean).join(' · '))}</span>
+ ${ts.length ? `<span class="bar"><span style="width:${Math.round(100 * done / ts.length)}%"></span></span>` : ''}</span>
+ <span class="project-state"><span class="badge">${esc(trip ? tripLine(p) : p.status || 'Planning')}</span>
+ ${budget || cost ? `<small class="${budget && cost > budget ? 'late' : ''}">${money(cost)}${budget ? ' of ' + money(budget) : ' spent'}</small>` : ''}</span>
+ ${icon('chevron', 16)}</button>`;
+}
 function viewProjects() {
  if (U.detail) return projectDetail(R.get(U.detail));
- const ps = projects();
+ const ps = projects(), ts = trips();
+ const filter = U.view === 'trips' ? 'trips' : U.planFilter || 'all';
+ const active = [...ps, ...ts].filter(p => filter === 'all' || (filter === 'trips' ? p.type === 'trip' : p.type === 'project'));
+ const finished = p => p.type === 'trip' ? !!p.start && (p.end || p.start) < today() : p.status === 'Done';
+ const past = active.filter(finished), current = active.filter(p => !finished(p));
+ const tg = goals().filter(g => g.category === 'Travel' && !g.cadence && !ts.some(x => (x.links || []).includes(g.id)));
  const homeGoals = goals().filter(g => g.category === 'Home' && !g.cadence && !ps.some(p => (p.links || []).includes(g.id)));
- const card = p => { const ts = projTasks(p), d = ts.filter(k => k.done).length, b = +p.budget || 0, s = spent(p); return `<button type="button" class="spacecard" data-act="open-rec" data-id="${p.id}"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="ttl" style="font-size:19px">${esc(p.title)}</span><span class="badge">${esc(p.status || 'Planning')}</span></span><span class="sub" style="margin-top:4px">${p.due ? 'Finish by ' + esc(shortDate(p.due)) + ' · ' : ''}${ts.length ? d + ' of ' + ts.length + ' tasks done' : 'No tasks yet'}${p.area ? ' · ' + esc(p.area) : ''}</span>${ts.length ? `<span class="bar p3"><span style="width:${Math.round(d / ts.length * 100)}%"></span></span>` : ''}${b ? `<span class="sub" style="margin-top:8px">${money(s)} of ${money(b)} budget${s > b ? ' · <span class="late">over by ' + money(s - b) + '</span>' : ''}</span><span class="bar p1"><span style="width:${Math.min(100, Math.round(s / b * 100))}%"></span></span>` : ''}</button>`; };
- return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Projects</h1><button type="button" class="btn sm primary" data-act="new-project">${icon('plus', 16)} Project</button></div>
-<p class="lede">Renovations and repairs, with their tasks, budget, quotes and photos in one place.</p>
-${homeGoals.length ? `<div class="empty" style="margin-top:14px">You have ${homeGoals.length} Home goals (${homeGoals.slice(0, 3).map(g => esc(g.title)).join(', ')}${homeGoals.length > 3 ? '…' : ''}). <button type="button" class="btn primary wide" data-act="projects-from-goals">Turn them into projects</button></div>` : ''}
-${ps.filter(p => p.status !== 'Done').map(card).join('') || (homeGoals.length ? '' : '<p class="empty" style="margin-top:16px">No projects yet.</p>')}
-${ps.some(p => p.status === 'Done') ? `<details class="more"><summary>Finished (${ps.filter(p => p.status === 'Done').length})</summary>${ps.filter(p => p.status === 'Done').map(card).join('')}</details>` : ''}`;
+ return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Projects</h1><button type="button" class="btn sm primary" data-act="new-plan">${icon('plus', 16)} New project</button></div>
+ <div class="seg" role="group" aria-label="Project type">${[['all','All'],['projects','General'],['trips','Trips']].map(([k,l]) => `<button type="button" data-act="plan-filter" data-id="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div>
+ <div class="project-list">${current.map(projectRow).join('') || '<p class="empty">No active projects here.</p>'}</div>
+ ${past.length ? `<details class="more"><summary>Finished (${past.length})</summary>${past.map(projectRow).join('')}</details>` : ''}
+ ${tg.length && filter !== 'projects' ? `<button type="button" class="btn wide" data-act="trips-from-goals">Create trips from travel goals (${tg.length})</button>` : ''}
+ ${homeGoals.length && filter !== 'trips' ? `<div class="empty" style="margin-top:14px">You have ${homeGoals.length} Home goals (${homeGoals.slice(0, 3).map(g => esc(g.title)).join(', ')}${homeGoals.length > 3 ? '…' : ''}). <button type="button" class="btn primary wide" data-act="projects-from-goals">Turn them into projects</button></div>` : ''}
+`;
 }
 function projectDetail(p) {
- if (!p) return `<button type="button" class="back" data-act="nav" data-v="projects">‹ Projects</button><p class="empty">This project was deleted. You can restore it from Activity.</p>`;
- const ts = projTasks(p).sort((a, b) => (a.done - b.done) || (a.due || '9').localeCompare(b.due || '9')), d = ts.filter(k => k.done).length, b = +p.budget || 0, s = spent(p);
- const chosen = (p.quotes || []).find(q => q.chosen);
- return `<button type="button" class="back" data-act="nav" data-v="projects">‹ Projects</button>
-<section class="dhead p3"><div class="for">${icon('project', 18)} Project${p.area ? ' · ' + esc(p.area) : ''}</div><h1 id="screen-title" tabindex="-1" dir="auto">${esc(p.title)}</h1><div class="sub">${p.start ? esc(shortDate(p.start)) + ' → ' : ''}${p.due ? 'finish by ' + esc(shortDate(p.due)) : 'No finish date'}</div>
-<div class="chips"><label class="vh" for="pstat">Status</label><select id="pstat" data-change="proj-status" data-id="${p.id}">${PSTATUS.map(x => `<option${x === (p.status || 'Planning') ? ' selected' : ''}>${x}</option>`).join('')}</select><button type="button" class="chip" data-act="edit-rec" data-id="${p.id}">Edit details</button></div></section>
-<div class="kv"><div><small>Tasks</small><b>${d}/${ts.length}</b></div><div><small>Spent</small><b class="${b && s > b ? 'late' : ''}">${money(s)}</b></div><div><small>Budget</small><b>${b ? money(b) : '—'}</b></div></div>
+ const back = `<button type="button" class="back" data-act="nav" data-v="projects">‹ Projects</button>`;
+ if (!p || !['project','trip'].includes(p.type)) return back + '<p class="empty">This project was deleted. You can restore it from Activity.</p>';
+ const trip = p.type === 'trip', ts = projTasks(p).sort((a, b) => (+!!a.done - +!!b.done) || byDeadline({r:a,due:a.due}, {r:b,due:b.due}));
+ const d = ts.filter(k => k.done).length, b = +p.budget || 0, s = spent(p), chosen = (p.quotes || []).find(q => q.chosen);
+ const panel = U.planPanel || 'work';
+ const dates = trip ? (p.start ? shortDate(p.start) + (p.end && p.end !== p.start ? ' – ' + shortDate(p.end) + ' · ' + (diffDays(p.end,p.start)+1) + ' days' : '') : 'No dates yet')
+  : (p.start ? shortDate(p.start) + ' → ' : '') + (p.due ? 'Finish by ' + shortDate(p.due) : 'No finish date');
+ const tabs = [['work',trip ? 'Trip plan' : 'Tasks'],['money','Budget'],['notes','Notes & photos']];
+ let body;
+ if (panel === 'money') body = `<div class="kv"><div><small>Tasks</small><b>${d}/${ts.length}</b></div><div><small>Spent</small><b class="${b && s > b ? 'late' : ''}">${money(s)}</b></div><div><small>Budget</small><b>${b ? money(b) : '—'}</b></div></div>
 ${b ? `<div class="bar p1" style="height:10px"><span style="width:${Math.min(100, Math.round(s / b * 100))}%"></span></div><p class="note" style="margin-top:6px">${s > b ? '<span class="late">Over budget by ' + money(s - b) + '</span>' : money(b - s) + ' left'}${chosen ? ' · chosen quote: ' + esc(chosen.who) + ' ' + money(chosen.amt) : ''}</p>` : ''}
-<h2><span>Tasks</span><small>${ts.filter(k => !k.done).length} open</small></h2>
-<form data-form="proj-task" data-id="${p.id}" autocomplete="off"><div class="inline"><label class="vh" for="ptask">New task for ${esc(p.title)}</label><input type="text" id="ptask" name="t" placeholder="Add a task… “get 3 quotes by Friday”"><button class="btn primary" type="submit">Add</button></div></form>
-${ts.length ? `<div style="margin-top:10px">${cards(ts.map(r => ({ k: 'task', r })), {})}</div>` : ''}
 <h2><span>Quotes</span><small>${(p.quotes || []).length}</small></h2>
 <ul class="rows">${(p.quotes || []).map(q => `<li><button type="button" class="tick${q.chosen ? ' on' : ''} p3" style="width:40px;height:40px" data-act="quote-pick" data-id="${p.id}" data-q="${q.id}" aria-pressed="${!!q.chosen}" aria-label="Choose ${esc(q.who)}">${TICK}</button><div class="rb"><b>${esc(q.who)}</b><small>${esc(q.note || '')}${q.chosen ? ' · chosen' : ''}</small></div><span class="amt">${money(q.amt)}</span><button type="button" class="xbtn" data-act="quote-del" data-id="${p.id}" data-q="${q.id}" aria-label="Remove quote from ${esc(q.who)}">${icon('x')}</button></li>`).join('')}</ul>
-<form data-form="quote" data-id="${p.id}" autocomplete="off" class="rowform three"><label class="vh" for="qwho">Contractor</label><input type="text" id="qwho" name="who" placeholder="Contractor" required><label class="vh" for="qamt">Amount</label><input type="text" id="qamt" name="amt" placeholder="$ amount" inputmode="decimal" required><label class="vh" for="qnote">Note</label><input type="text" id="qnote" name="note" placeholder="Note (optional)"><button type="submit" class="btn">Add</button></form>
+<form data-form="quote" data-id="${p.id}" autocomplete="off" class="rowform three"><label class="vh" for="qwho">${trip ? 'Provider' : 'Contractor'}</label><input type="text" id="qwho" name="who" placeholder="${trip ? 'Provider' : 'Contractor'}" required><label class="vh" for="qamt">Amount</label><input type="text" id="qamt" name="amt" placeholder="$ amount" inputmode="decimal" required><label class="vh" for="qnote">Note</label><input type="text" id="qnote" name="note" placeholder="Note (optional)"><button type="submit" class="btn">Add</button></form>
 <h2><span>Spending</span><small>${money(s)}</small></h2>
 <ul class="rows">${(p.expenses || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(e => `<li><div class="rb"><b>${esc(e.label)}</b><small>${esc(e.date ? shortDate(e.date) : '')}${e.by ? ' · ' + esc(pName(e.by)) : ''}</small></div><span class="amt">${money(e.amt)}</span><button type="button" class="xbtn" data-act="exp-del" data-id="${p.id}" data-q="${e.id}" aria-label="Remove ${esc(e.label)}">${icon('x')}</button></li>`).join('')}</ul>
-<form data-form="expense" data-id="${p.id}" autocomplete="off" class="rowform"><label class="vh" for="elabel">What</label><input type="text" id="elabel" name="label" placeholder="Tile, paint, deposit…" required><label class="vh" for="eamt">Amount</label><input type="text" id="eamt" name="amt" placeholder="$" inputmode="decimal" required><button type="submit" class="btn">Add</button></form>
-<h2><span>Photos</span><small>${(p.photos || []).length}</small></h2>
+<form data-form="expense" data-id="${p.id}" autocomplete="off" class="rowform"><label class="vh" for="elabel">What</label><input type="text" id="elabel" name="label" placeholder="${trip ? 'Hotel, tickets, food…' : 'Tile, paint, deposit…'}" required><label class="vh" for="eamt">Amount</label><input type="text" id="eamt" name="amt" placeholder="$" inputmode="decimal" required><button type="submit" class="btn">Add</button></form>
+`;
+ else if (panel === 'notes') body = `<h2><span>Notes</span><span class="saved" id="saved-${p.id}"></span></h2>
+ ${rte('proj-' + p.id, p.notes, { label: trip ? 'Trip notes' : 'Project notes', ph: trip ? 'Ideas, confirmation numbers, places to eat…' : 'Measurements, decisions, links to products…' })}
+ <h2><span>Photos</span><small>${(p.photos || []).length}</small></h2>
 <div class="photos">${(p.photos || []).map(id => `<div><img src="/_blob/${encodeURIComponent(id)}" alt="Project photo" loading="lazy" onerror="this.style.visibility='hidden'"><button type="button" data-act="photo-del" data-id="${p.id}" data-q="${esc(id)}" aria-label="Remove photo">${icon('x')}</button></div>`).join('')}<label class="addphoto filebtn" style="aspect-ratio:1;border-radius:16px">${icon('photo', 26)}<span style="font-size:14px">Add photos</span><input type="file" accept="image/*" multiple data-upload="${p.id}"></label></div>
-<h2><span>Notes</span><span class="saved" id="saved-${p.id}"></span></h2>
-${rte('proj-' + p.id, p.notes, { label: 'Project notes', ph: 'Measurements, decisions, links to products…' })}
-${linksBlock(p)}
-<div class="btns"><button type="button" class="btn danger" data-act="del-detail" data-id="${p.id}">Delete project</button></div>`;
+`;
+ else body = `${trip ? tripPlans(p) : ''}
+ <h2><span>Tasks</span><small>${ts.filter(k => !k.done).length} open</small></h2>
+<form data-form="proj-task" data-id="${p.id}" autocomplete="off"><div class="inline"><label class="vh" for="ptask">New task for ${esc(p.title)}</label><input type="text" id="ptask" name="t" placeholder="Add a task… “get 3 quotes by Friday”"><button class="btn primary" type="submit">Add</button></div></form>
+${ts.length ? `<div style="margin-top:10px">${cards(ts.map(r => ({ k: 'task', r })), {})}</div>` : ''}
+`;
+ return `${back}<section class="dhead ${trip ? 'p0' : 'p3'}">
+ <div class="for">${icon(trip ? 'plane' : 'folder', 18)}${esc([trip ? tripLine(p) : 'Project', trip ? p.where : p.area].filter(Boolean).join(' · '))}</div>
+ <h1 id="screen-title" tabindex="-1" dir="auto">${esc(p.title)}</h1><div class="sub">${esc(dates)} · ${esc(whoText(p.who))}</div>
+ <div class="chips">${trip ? '' : `<label class="vh" for="pstat">Status</label><select id="pstat" data-change="proj-status" data-id="${p.id}">${PSTATUS.map(x => `<option${x === (p.status || 'Planning') ? ' selected' : ''}>${x}</option>`).join('')}</select>`}
+ <button type="button" class="chip" data-act="edit-rec" data-id="${p.id}">Edit details</button></div></section>
+ <div class="seg" role="group" aria-label="Project details">${tabs.map(([k,l]) => `<button type="button" data-act="plan-panel" data-id="${k}" aria-pressed="${panel === k}">${l}</button>`).join('')}</div>
+ ${body}${linksBlock(p)}
+ <div class="btns"><button type="button" class="btn danger" data-act="del-detail" data-id="${p.id}">Delete ${trip ? 'trip' : 'project'}</button></div>`;
 }
 
 /* ================= Goals ================= */
@@ -45,13 +78,19 @@ function goalRow(g) {
  return `<li class="goal ${areaCls(g.category)}${g.status === 'Done' ? ' done' : ''}"><button type="button" class="tick" data-act="goal-done" data-id="${g.id}" aria-label="${g.status === 'Done' ? 'Undo done' : 'Mark done'}: ${esc(g.title)}">${TICK}</button><button type="button" class="body" data-act="open-rec" data-id="${g.id}"><span class="ttl" dir="auto">${esc(g.title)}</span><span class="sub${late ? ' late' : ''}">${g.cadence ? icon('repeat', 14) + ' ' + esc(g.cadence) : g.due ? (late ? 'Late since ' : 'By ') + esc(shortDate(g.due)) : 'No date'} · ${esc(whoText(g.who))}${g.target ? ' · ' + esc(g.target) : ''} ${linkBadge(g)}</span><span class="bar"><span style="width:${p}%"></span></span></button><span class="stat s-${esc((g.status || '').replace(' ', ''))}">${esc(g.status || 'Planned')}</span></li>`;
 }
 function viewGoals() {
- const all = goals().filter(forF);
+ const habits = U.gview === 'habits', records = goals().filter(forF);
+ const all = records.filter(g => !!g.cadence === habits);
+ const mode = habits ? U.habitView || 'habits' : U.gview;
  const areas = [...new Set([...Object.keys(AREAS), ...all.map(g => g.category || 'Other')])].filter(a => all.some(g => (g.category || 'Other') === a));
  const done = all.filter(g => g.status === 'Done').length;
- const seg = `<div class="seg" role="group" aria-label="Goal view">${[['quarter', 'This quarter'], ['areas', 'By area'], ['board', 'Board'], ['table', 'Table'], ['habits', 'Habits']].map(([k, l]) => `<button type="button" data-act="gview" data-id="${k}" aria-pressed="${U.gview === k}">${l}</button>`).join('')}</div>`;
+ const modes = [habits ? ['habits', 'Check-ins'] : ['quarter','This quarter'], ['areas','By area'], ['board','Board'], ['table','Table']];
+ const seg = `<div class="filters"><div class="seg" role="group" aria-label="Goal type">
+ <button type="button" data-act="gview" data-id="areas" aria-pressed="${!habits}">Goals · ${records.filter(g => !g.cadence).length}</button>
+ <button type="button" data-act="gview" data-id="habits" aria-pressed="${habits}">Habits · ${records.filter(g => g.cadence).length}</button></div>
+ <select id="goal-layout" data-change="goal-layout" aria-label="View">${modes.map(([k,l]) => `<option value="${k}"${mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
  let body = '';
- if (!all.length) body = '<p class="empty" style="margin-top:16px">No goals yet. Add one with the Add button.</p>';
- else if (U.gview === 'quarter') {
+ if (!all.length) body = `<p class="empty" style="margin-top:16px">No ${habits ? 'habits' : 'goals'} here yet.</p>`;
+ else if (mode === 'quarter') {
   const base = quarterOf(addDays(today(), 12)); const q = U.tq || base; const [qs, qe] = qRange(q.y, q.q);
   const inQ = all.filter(g => !g.cadence && g.due && g.due >= qs && (g.start || g.due) <= qe);
   const dueQ = inQ.filter(g => g.due <= qe).sort((a, b) => a.due.localeCompare(b.due)), ongoing = inQ.filter(g => g.due > qe).sort((a, b) => a.due.localeCompare(b.due));
@@ -60,21 +99,25 @@ function viewGoals() {
 ${section('Finish this quarter', dueQ.length ? `<ul class="cards">${dueQ.map(goalRow).join('')}</ul>` : '<p class="empty">Nothing due this quarter.</p>', dueQ.filter(g => g.status === 'Done').length + ' of ' + dueQ.length + ' done')}
 ${ongoing.length ? section('Keep moving', `<ul class="cards">${ongoing.map(goalRow).join('')}</ul>`, ongoing.length) : ''}
 <p class="note">Habits live in the Habits tab. Goals without dates don’t appear here.</p>`;
- } else if (U.gview === 'board') {
+ } else if (mode === 'board') {
   body = `<div class="board">${STATUS.map(s => { const c = all.filter(g => (g.status || 'Planned') === s).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')); return `<div class="bcol" data-drop="${s}"><h3>${s}<small>${c.length}</small></h3>${c.map(g => `<button type="button" class="bcard ${areaCls(g.category)}" draggable="true" data-drag="${g.id}" data-act="open-rec" data-id="${g.id}"><span class="tag"><i></i>${esc(g.category || '')}</span><span class="ttl" dir="auto">${esc(g.title)}</span><span class="sub">${g.cadence ? esc(g.cadence) : g.due ? 'By ' + esc(shortDate(g.due)) : 'No date'} ${shapes(g.who, 14)}</span></button>`).join('')}</div>`; }).join('')}</div><p class="note">Drag cards between columns on a computer, or tap a card to change its status.</p>`;
- } else if (U.gview === 'table') {
+ } else if (mode === 'table') {
   const [k, dir] = U.sort; const ord = { Backlog: 0, Planned: 1, 'In progress': 2, Done: 3 };
   const val = g => k === 'progress' ? goalPct(g) : k === 'status' ? ord[g.status] ?? 1 : k === 'who' ? whoText(g.who) : String(g[k] || (k === 'due' ? '9999' : '')).toLowerCase();
   const rows = [...all].sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
   const cols = [['title', 'Goal'], ['category', 'Area'], ['who', 'Who'], ['status', 'Status'], ['due', 'By'], ['progress', 'Progress']];
   body = `<div class="tbl"><table class="stack"><thead><tr>${cols.map(([c, l]) => `<th data-act="sort" data-id="${c}"${c === k ? ` aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}>${l}</th>`).join('')}</tr></thead><tbody>${rows.map(g => `<tr data-act="open-rec" data-id="${g.id}" class="${areaCls(g.category)}"><td class="t" data-l="Goal">${esc(g.title)}</td><td data-l="Area"><span class="tag"><i></i>${esc(g.category || '')}</span></td><td data-l="Who">${shapes(g.who, 14)}</td><td data-l="Status">${esc(g.status || 'Planned')}</td><td data-l="By">${g.cadence ? esc(g.cadence) : g.due ? esc(shortDate(g.due)) : '—'}</td><td data-l="Progress">${goalPct(g)}%</td></tr>`).join('')}</tbody></table></div>`;
- } else if (U.gview === 'habits') {
-  const hs = all.filter(g => g.cadence);
-  body = hs.length ? `<p class="lede">Tick each habit when you do it. The squares show the last 10 periods; the number is your current streak.</p>${['Daily', 'Weekly', 'Biweekly', 'Monthly', 'Quarterly'].map(c => { const g = hs.filter(x => x.cadence === c); return g.length ? section(c, `<ul class="cards">${g.map(habitCard).join('')}</ul>`, g.filter(doneNow).length + ' of ' + g.length + ' done') : ''; }).join('')}` : '<p class="empty" style="margin-top:16px">No repeating goals yet. Set “Repeats” on a goal to make it a habit.</p>';
+ } else if (mode === 'habits') {
+  const hs = all.filter(g => g.status !== 'Done');
+  body = hs.length ? `<p class="lede">Tick each habit when you do it. The squares show the last 10 periods. The number is your current streak.</p>${['Daily', 'Weekly', 'Biweekly', 'Monthly', 'Quarterly'].map(c => { const g = hs.filter(x => x.cadence === c); return g.length ? section(c, `<ul class="cards">${g.map(habitCard).join('')}</ul>`, g.filter(doneNow).length + ' of ' + g.length + ' done') : ''; }).join('')}` : '<p class="empty" style="margin-top:16px">All habits here are finished.</p>';
+  const finished = all.filter(g => g.status === 'Done');
+  if (finished.length) body += `<details class="more"><summary>Finished habits (${finished.length})</summary><ul class="cards">${finished.map(goalRow).join('')}</ul></details>`;
  } else {
   body = areas.map(a => { const g = all.filter(x => (x.category || 'Other') === a).sort((x, y) => (!!x.cadence - !!y.cadence) || (x.due || '9').localeCompare(y.due || '9')); const p = Math.round(g.reduce((s, x) => s + goalPct(x), 0) / g.length); return `<section class="area ${areaCls(a)}"><h2><span class="sq">${icon(areaIcon(a))}</span><span>${esc(a)}</span><small>${g.filter(x => x.status === 'Done').length}/${g.length} · ${p}%</small></h2><ul class="cards">${g.map(goalRow).join('')}</ul></section>`; }).join('');
  }
- return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Goals</h1><button type="button" class="btn sm primary" data-act="new-goal">${icon('plus', 16)} Goal</button></div><p class="lede">${done} of ${all.length} done · ${all.filter(g => g.cadence).length} habits · ${all.filter(g => !g.cadence && g.due && g.due < today() && g.status !== 'Done').length} late</p>${whoFilter()}${seg}${body}`;
+ const summary = habits ? all.filter(g => g.status !== 'Done' && !doneNow(g)).length + ' check-ins left' : done + ' of ' + all.length + ' done · ' + all.filter(g => g.due && g.due < today() && g.status !== 'Done').length + ' late';
+ return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Goals</h1><button type="button" class="btn sm primary" data-act="${habits ? 'new-habit' : 'new-goal'}">${icon('plus', 16)} ${habits ? 'Habit' : 'Goal'}</button></div>
+ <p class="lede">${summary}</p>${whoFilter()}${seg}${body}`;
 }
 
 /* ================= Meals & recipes ================= */
@@ -89,44 +132,30 @@ ${rs.length ? `<div class="pages">${rs.map(r => `<button type="button" class="pc
  const base = U.mealWeek || startOfWeek(today());
  const ms = of('meal');
  const rows = Array.from({ length: 7 }, (_, i) => addDays(base, i)).map(dd => { const m = ms.find(x => x.date === dd); const dt = pd(dd); return `<li class="mealrow${dd === today() ? ' now' : ''}"><span class="md"><b>${WD[dt.getDay()]}</b>${dt.getDate()}</span>${m ? `<button type="button" class="body" data-act="open-rec" data-id="${m.id}"><span class="ttl" dir="auto">${esc(m.title)}</span><span class="sub">${String(m.ingredients || '').split(/\n|,/).filter(s => s.trim()).length} ingredients${m.cook ? ' · ' + esc(pName(m.cook)) + ' cooking' : ''}${m.shopped ? ' · on the list' : ''}</span></button>${m.cook ? shape(m.cook, 22) : ''}` : `<button type="button" class="body muted" data-act="edit-meal" data-day="${dd}"><span class="ttl">Plan dinner</span></button>`}</li>`; }).join('');
- const planned = ms.filter(m => m.date >= base && m.date < addDays(base, 7) && !m.shopped);
+ const planned = unshoppedMeals(base);
  const groc = groceryList(), rs = of('recipe');
- return `<h1 id="screen-title" tabindex="-1">Meals</h1>${tabs}<p class="lede">Plan the week’s dinners. Their ingredients go straight to ${groc ? esc(groc.title) : 'your shopping list'}.</p>
+ return `<h1 id="screen-title" tabindex="-1">Meals</h1>${tabs}
+<div class="shopping-tools">${icon('cart', 18)}${groc ? `<button type="button" class="linkish" data-act="open-list" data-id="${groc.id}">${esc(groc.title)} · ${countOf(groc)} left ${icon('arrow', 14)}</button>` : ''}
+${shoppingLists().length > 1 ? `<select aria-label="Shopping list" data-change="shopping-list">${shoppingLists().map(l => `<option value="${esc(l.id)}"${l.id === groc.id ? ' selected' : ''}>${esc(l.title)}</option>`).join('')}</select>` : ''}
+${!shoppingLists().length ? '<button type="button" class="linkish" data-act="new-shopping">Create shopping list</button>' : ''}</div>
 <div class="monthbar"><button type="button" class="round" data-act="meal-week" data-id="-7" aria-label="Previous week">‹</button><b>Week of ${esc(shortDate(base))}</b><button type="button" class="round" data-act="meal-week" data-id="7" aria-label="Next week">›</button></div>
 <ul class="meals">${rows}</ul>
-${groc ? `<button type="button" class="btn primary wide" data-act="meals-shop"${planned.length ? '' : ' disabled'}>Add ${planned.length ? 'ingredients from ' + planned.length + (planned.length === 1 ? ' dinner' : ' dinners') : 'ingredients'} to ${esc(groc.title)}</button>` : ''}
+${groc ? `<button type="button" class="btn primary wide" data-act="meals-shop"${planned.length ? '' : ' disabled'}>${planned.length ? 'Add ingredients from ' + planned.length + (planned.length === 1 ? ' dinner' : ' dinners') + ' to ' + esc(groc.title) : 'No new ingredients to add'}</button>` : ''}
 <h2>${rs.length ? 'From your recipes' : 'Quick ideas'}</h2><div class="chipsrow">${rs.length ? rs.slice(0, 12).map(r => `<button type="button" class="pillbtn" data-act="plan-recipe" data-id="${r.id}">${esc(r.title)}</button>`).join('') : IDEAS.map(([n], i) => `<button type="button" class="pillbtn" data-act="meal-idea" data-id="${i}">${esc(n)}</button>`).join('')}</div>`;
 }
 
 /* ================= Trips ================= */
 const PACK_BASICS = ['Passports / IDs', 'Phone chargers', 'Medications', 'Toiletries', 'Clothes for each day', 'Comfortable walking shoes', 'Travel adapters', 'Snacks for the drive', 'House sitter / pet plan', 'Hold the mail'];
 function tripLine(tr) { const t = today(); if (!tr.start) return 'Dates not set'; const d = diffDays(tr.start, t); return d > 1 ? d + ' days away' : d === 1 ? 'Tomorrow' : d === 0 ? 'Starts today' : (tr.end || tr.start) >= t ? 'Happening now' : 'Finished'; }
-function viewTrips() {
- if (U.detail) return tripDetail(R.get(U.detail));
- const ts = trips(), t = today();
- const tg = goals().filter(g => g.category === 'Travel' && !g.cadence && !ts.some(x => (x.links || []).includes(g.id)));
- const tcard = tr => { const pk = of('pack').filter(p => p.trip === tr.id); return `<button type="button" class="tripcard p0" data-act="open-rec" data-id="${tr.id}" style="display:flex;flex-direction:column;gap:4px;width:100%;text-align:start;border:0;background:var(--pbg);color:var(--pon);border-radius:28px;padding:18px 20px;margin-top:10px"><span class="hello" style="color:inherit;display:flex;gap:8px;align-items:center;font-weight:600">${icon('plane', 18)}${esc(tripLine(tr))}</span><span style="font-size:24px;font-weight:700;letter-spacing:-.02em">${esc(tr.title)}</span><span style="font-size:15px">${tr.start ? esc(shortDate(tr.start)) + (tr.end && tr.end !== tr.start ? ' → ' + esc(shortDate(tr.end)) : '') : 'Pick dates'}${tr.where ? ' · ' + esc(tr.where) : ''} · ${pk.filter(p => !p.done).length} to pack</span></button>`; };
- const up = ts.filter(x => !x.start || (x.end || x.start) >= t), past = ts.filter(x => x.start && (x.end || x.start) < t);
- return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Trips</h1><button type="button" class="btn sm primary" data-act="new-trip">${icon('plus', 16)} Trip</button></div>
-${tg.length ? `<div class="empty" style="margin-top:14px">You have ${tg.length} travel goals. <button type="button" class="btn primary wide" data-act="trips-from-goals">Make a trip for each</button><p class="note">Each trip gets a packing list, an itinerary and a link back to its goal. You’ll add the dates.</p></div>` : ''}
-${up.map(tcard).join('') || (tg.length ? '' : '<p class="empty" style="margin-top:16px">No trips yet.</p>')}
-${past.length ? `<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tcard).join('')}</details>` : ''}`;
-}
-function tripDetail(tr) {
- if (!tr) return `<button type="button" class="back" data-act="nav" data-v="trips">‹ Trips</button><p class="empty">This trip was deleted. You can restore it from Activity.</p>`;
+function tripPlans(tr) {
  const pk = of('pack').filter(p => p.trip === tr.id).sort((a, b) => a.done - b.done || (a.order || 0) - (b.order || 0));
  const plans = backlinks(tr.id).filter(r => r.type === 'event').concat(linksOf(tr).map(id => R.get(id)).filter(r => r.type === 'event')).filter((r, i, a) => a.indexOf(r) === i).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
- return `<button type="button" class="back" data-act="nav" data-v="trips">‹ Trips</button>
-<section class="dhead p0"><div class="for">${icon('plane', 18)} ${esc(tripLine(tr))}</div><h1 id="screen-title" tabindex="-1" dir="auto">${esc(tr.title)}</h1><div class="sub">${tr.start ? esc(shortDate(tr.start)) + (tr.end && tr.end !== tr.start ? ' → ' + esc(shortDate(tr.end)) + ', ' + (diffDays(tr.end, tr.start) + 1) + ' days' : '') : 'No dates yet'}${tr.where ? ' · ' + esc(tr.where) : ''} · ${esc(whoText(tr.who))}</div><div class="chips"><button type="button" class="chip" data-act="edit-rec" data-id="${tr.id}">Edit dates and details</button></div></section>
-<h2><span>Itinerary</span><button type="button" class="linkish" data-act="trip-plan" data-id="${tr.id}">Add plan</button></h2>
-${plans.length ? cards(plans.map(r => ({ k: 'event', r }))) : '<p class="empty">Flights, hotels, reservations. Each plan goes on the calendar too.</p>'}
+ return `<h2><span>Itinerary</span><button type="button" class="linkish" data-act="trip-plan" data-id="${tr.id}">Add plan</button></h2>
+${plans.length ? cards(plans.map(r => ({ k: 'event', r })), { itinerary: true }) : '<p class="empty">Flights, hotels, reservations. Each plan goes on the calendar too.</p>'}
 <h2><span>Packing</span><small>${pk.filter(p => !p.done).length} to pack</small></h2>
 <form data-form="pack" data-id="${tr.id}" autocomplete="off"><div class="inline"><label class="vh" for="packin">Add to packing list</label><input type="text" id="packin" name="t" placeholder="Add to pack…"><button class="btn primary" type="submit">Add</button></div></form>
 ${pk.length ? `<ul class="items">${pk.map(p => `<li class="item${p.done ? ' done' : ''}"><span class="pic">${icon('pack')}</span><button type="button" class="ib" data-act="pack-who" data-id="${p.id}"><span class="ttl" dir="auto">${esc(p.title)}</span><span class="sub">${p.who && p.who.length && !isEveryone(p.who) ? esc(whoText(p.who)) + ' packs it · tap to change' : 'Anyone · tap to assign'}</span></button><button type="button" class="ctick ${p.doneBy ? pc(p.doneBy) : 'p0'}${p.done ? ' on' : ''}" data-act="pack-tick" data-id="${p.id}" aria-label="${p.done ? 'Unpack' : 'Packed'}: ${esc(p.title)}">${TICK}</button><button type="button" class="xbtn" data-act="pack-del" data-id="${p.id}" aria-label="Remove ${esc(p.title)}">${icon('x')}</button></li>`).join('')}</ul>` : `<button type="button" class="btn wide" data-act="pack-basics" data-id="${tr.id}">Start with the basics (${PACK_BASICS.length} items)</button>`}
-<h2><span>Notes</span><span class="saved" id="saved-${tr.id}"></span></h2>
-${rte('trip-' + tr.id, tr.notes, { label: 'Trip notes', ph: 'Ideas, confirmation numbers, places to eat…' })}
-${linksBlock(tr)}
-<div class="btns"><button type="button" class="btn danger" data-act="del-detail" data-id="${tr.id}">Delete trip</button></div>`;
+`;
 }
 
 /* ================= Pages ================= */
@@ -173,45 +202,48 @@ const HOUSE_BOOK = `Everything about the house in one place. No passwords here.
 function viewPages() {
  if (U.detail) {
   const p = R.get(U.detail);
-  if (!p) return `<button type="button" class="back" data-act="nav" data-v="pages">‹ Pages</button><p class="empty">This page was deleted. You can restore it from Activity.</p>`;
-  return `<button type="button" class="back" data-act="nav" data-v="pages">‹ ${esc(folderOf(p) ? (folders().find(f => f.id === folderOf(p)) || {}).name : 'Pages')}</button>
+  if (!p) return `<button type="button" class="back" data-act="nav" data-v="pages">‹ Notes</button><p class="empty">This note was deleted. You can restore it from Activity.</p>`;
+  return `<button type="button" class="back" data-act="nav" data-v="pages">‹ ${esc(folderOf(p) ? (folders().find(f => f.id === folderOf(p)) || {}).name : 'Notes')}</button>
 <div class="doc"><form data-form="page-title" data-id="${p.id}" autocomplete="off"><label class="vh" for="ptitle">Title</label><input type="text" id="ptitle" name="title" class="ptitle" value="${esc(p.title)}" placeholder="Untitled" maxlength="120"></form>
 <p class="note" style="margin-top:0">${p.by ? 'Last edited by ' + esc(pName(p.by)) + ' · ' : ''}${p.updatedAt ? esc(dayLabel(ymd(new Date(p.updatedAt)))) : ''} <span class="saved" id="saved-${p.id}"></span></p>
 ${tagsOf(p).length ? `<div class="ptags" style="margin:0 0 10px">${tagsOf(p).map(t => `<button type="button" class="tagc" data-act="ptag-open" data-id="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
-${rte('page-' + p.id, p.body, { big: true, label: p.title || 'Page' })}
+${rte('page-' + p.id, p.body, { big: true, label: p.title || 'Note' })}
 ${linksBlock(p)}
-<h2>Page settings</h2><div class="who" role="group" aria-label="Icon">${PAGE_ICONS.map((k, i) => `<button type="button" class="p${i % 5}" data-act="page-icon" data-id="${p.id}" data-q="${k}" aria-pressed="${(p.icon || 'page') === k}" aria-label="${k} icon" style="min-height:44px;padding:0 10px">${icon(k, 20)}</button>`).join('')}</div>
+<h2>Note settings</h2><div class="who" role="group" aria-label="Icon">${PAGE_ICONS.map((k, i) => `<button type="button" class="p${i % 5}" data-act="page-icon" data-id="${p.id}" data-q="${k}" aria-pressed="${(p.icon || 'page') === k}" aria-label="${k} icon" style="min-height:44px;padding:0 10px">${icon(k, 20)}</button>`).join('')}</div>
 <label class="field"><span>Folder</span><select data-input="pfolder-move" data-id="${p.id}"><option value="">Notes (no folder)</option>${folders().map(f => `<option value="${esc(f.id)}"${folderOf(p) === f.id ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label><p class="note">Add tags by typing #word anywhere in the note.</p>
-<div class="btns"><button type="button" class="btn" data-act="page-pin" data-id="${p.id}">${p.pinned ? 'Unpin' : 'Pin to top'}</button><button type="button" class="btn danger" data-act="del-detail" data-id="${p.id}">Delete page</button></div></div>`;
+<div class="btns"><button type="button" class="btn" data-act="page-pin" data-id="${p.id}">${p.pinned ? 'Unpin' : 'Pin to top'}</button><button type="button" class="btn danger" data-act="del-detail" data-id="${p.id}">Delete note</button></div></div>`;
  }
- const ps = pages(), q = (U.pq || '').trim().toLowerCase(), fs = folders();
- const cur = U.pfolder && U.pfolder !== 'all' && (U.pfolder === 'none' || fs.some(f => f.id === U.pfolder)) ? U.pfolder : 'all';
- const inFolder = p => cur === 'all' || (cur === 'none' ? !folderOf(p) : folderOf(p) === cur);
+ // A projection only. Contextual notes keep their original owner, ID and save path.
+ const attached = [...R.values()].filter(r => ['task','event','routine','goal','project','trip','bill'].includes(r.type) && String(r.notes || '').trim())
+  .map(r => ({ ...r, body: r.notes, icon: tIcon(r.type), attached: true }));
+ const ps = [...pages(), ...attached].sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || (b.updatedAt || 0) - (a.updatedAt || 0)), q = (U.pq || '').trim().toLowerCase(), fs = folders();
+ const cur = U.pfolder && U.pfolder !== 'all' && (['none','attached'].includes(U.pfolder) || fs.some(f => f.id === U.pfolder)) ? U.pfolder : 'all';
+ const inFolder = (p, folder = cur) => folder === 'all' || (p.attached ? folder === 'attached' : folder === 'none' ? !folderOf(p) : folderOf(p) === folder);
  const allTags = new Map(); for (const p of ps) for (const t of tagsOf(p)) allTags.set(t, (allTags.get(t) || 0) + 1);
  const tag = U.ptag && allTags.has(U.ptag) ? U.ptag : null;
  let shown = ps.filter(p => inFolder(p) && (!tag || tagsOf(p).includes(tag)) && (!q || (p.title + ' ' + (p.body || '')).toLowerCase().includes(q)));
  if (U.psort === 'title') shown = shown.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.title || 'Untitled').localeCompare(String(b.title || 'Untitled')));
- const curName = cur === 'all' ? 'All notes' : cur === 'none' ? 'Notes' : (fs.find(f => f.id === cur) || {}).name;
- const count = f => ps.filter(p => f === 'all' || (f === 'none' ? !folderOf(p) : folderOf(p) === f)).length;
+ const curName = cur === 'all' ? 'All notes' : cur === 'attached' ? 'Attached notes' : cur === 'none' ? 'Unfiled' : (fs.find(f => f.id === cur) || {}).name;
+ const count = f => ps.filter(p => inFolder(p, f)).length;
  const fbtn = (id, name, ic) => `<button type="button" class="fbtn" data-act="pfolder" data-id="${esc(id)}" aria-pressed="${cur === id}">${icon(ic, 18)}<span class="fn" dir="auto">${esc(name)}</span><span class="fc">${count(id)}</span></button>`;
- const folderNav = `<nav class="pfolders" aria-label="Folders">${fbtn('all', 'All notes', 'page')}${fs.map(f => fbtn(f.id, f.name, 'folder')).join('')}${fs.length ? fbtn('none', 'Notes', 'page') : ''}<button type="button" class="fbtn add" data-act="folder-new">${icon('plus', 18)}<span class="fn">New folder</span></button></nav>`;
+ const folderNav = `<nav class="pfolders" aria-label="Folders">${fbtn('all', 'All notes', 'page')}${fbtn('attached', 'Attached notes', 'link')}${fs.map(f => fbtn(f.id, f.name, 'folder')).join('')}${fs.length ? fbtn('none', 'Unfiled', 'page') : ''}<button type="button" class="fbtn add" data-act="folder-new">${icon('plus', 18)}<span class="fn">New folder</span></button></nav>`;
  const tagNav = allTags.size ? `<div class="ptags" role="group" aria-label="Tags">${[...allTags].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, n]) => `<button type="button" class="tagc" data-act="ptag" data-id="${esc(t)}" aria-pressed="${tag === t}">#${esc(t)} <span>${n}</span></button>`).join('')}</div>` : '';
  const preview = p => String(p.body || '').replace(/^[#>\-* \[\]xX0-9.]+/gm, '').replace(/\*\*|~~|__|\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 140);
  const when = p => { if (!p.updatedAt) return ''; const d = new Date(p.updatedAt), day = ymd(d), dd = diffDays(day, today()); return dd === 0 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : dd > -7 ? WDL[d.getDay()] : `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`; };
- const group = p => { if (p.pinned) return 'Pinned'; if (U.psort === 'title') return 'Notes'; const day = ymd(new Date(p.updatedAt || 0)), dd = diffDays(day, today()); if (dd === 0) return 'Today'; if (dd === -1) return 'Yesterday'; if (dd > -7) return 'Previous 7 days'; if (dd > -30) return 'Previous 30 days'; const d = new Date(p.updatedAt || 0); return d.getFullYear() === new Date().getFullYear() ? MONTHS[d.getMonth()] : String(d.getFullYear()); };
- const fName = p => { const f = fs.find(x => x.id === folderOf(p)); return f ? f.name : ''; };
+ const group = p => { if (p.pinned) return 'Pinned'; if (U.psort === 'title' || !p.updatedAt) return 'Notes'; const day = ymd(new Date(p.updatedAt || 0)), dd = diffDays(day, today()); if (dd === 0) return 'Today'; if (dd === -1) return 'Yesterday'; if (dd > -7) return 'Previous 7 days'; if (dd > -30) return 'Previous 30 days'; const d = new Date(p.updatedAt || 0); return d.getFullYear() === new Date().getFullYear() ? MONTHS[d.getMonth()] : String(d.getFullYear()); };
+ const fName = p => { if (p.attached) return recordName(p); const f = fs.find(x => x.id === folderOf(p)); return f ? f.name : ''; };
  let list = '';
  if (!shown.length) list = `<p class="empty" style="margin-top:16px">${q || tag ? 'No notes match.' : cur === 'all' ? 'No notes yet. Tap New note to start one.' : 'This folder is empty.'}</p>`;
- else if (U.pview === 'grid') list = `<div class="pages">${shown.map(p => `<button type="button" class="pcard p${PAGE_ICONS.indexOf(p.icon || 'page') % 5}" data-act="open-rec" data-id="${p.id}"><span class="pi">${icon(p.icon || 'page')}</span><span class="tn" dir="auto">${p.pinned ? '★ ' : ''}${esc(p.title || 'Untitled')}</span><span class="nb" dir="auto">${esc(preview(p))}</span></button>`).join('')}</div>`;
+ else if (U.pview === 'grid') list = `<div class="pages">${shown.map(p => `<button type="button" class="pcard ${p.attached ? tCls(p) : 'p' + PAGE_ICONS.indexOf(p.icon || 'page') % 5}" data-act="${p.attached ? 'context-note' : 'open-rec'}" data-id="${p.id}"><span class="pi">${icon(p.icon || 'page')}</span><span class="tn" dir="auto">${p.pinned ? '★ ' : ''}${esc(p.title || 'Untitled')}</span><span class="nb" dir="auto">${p.attached ? esc(recordName(p)) + ' · ' : ''}${esc(preview(p))}</span></button>`).join('')}</div>`;
  else {
   const groups = []; for (const p of shown) { const g = group(p); const last = groups[groups.length - 1]; if (last && last[0] === g) last[1].push(p); else groups.push([g, [p]]); }
-  list = groups.map(([g, rows]) => `<h3 class="ngroup">${esc(g)}</h3><ul class="nlist">${rows.map(p => `<li><button type="button" class="nrow" data-act="open-rec" data-id="${p.id}"><span class="nt" dir="auto">${esc(p.title || 'Untitled')}</span><span class="nm"><b>${esc(when(p))}</b> <span dir="auto">${esc(preview(p)) || 'No additional text'}</span></span>${cur === 'all' && fName(p) ? `<span class="nf">${icon('folder', 14)} ${esc(fName(p))}</span>` : ''}</button></li>`).join('')}</ul>`).join('');
+  list = groups.map(([g, rows]) => `<h3 class="ngroup">${esc(g)}</h3><ul class="nlist">${rows.map(p => `<li><button type="button" class="nrow" data-act="${p.attached ? 'context-note' : 'open-rec'}" data-id="${p.id}"><span class="nt" dir="auto">${esc(p.title || 'Untitled')}</span><span class="nm"><b>${esc(when(p))}</b> <span dir="auto">${esc(preview(p)) || 'No additional text'}</span></span>${(p.attached || cur === 'all') && fName(p) ? `<span class="nf">${icon(p.attached ? p.icon : 'folder', 14)} ${esc(fName(p))}</span>` : ''}</button></li>`).join('')}</ul>`).join('');
  }
- return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Pages</h1><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New note</button></div>
+ return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Notes</h1><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New note</button></div>
 <div class="pwrap"><aside class="pside">${folderNav}${tagNav}</aside><section class="pmain" aria-label="${esc(curName)}">
 <div class="ptools"><div class="inline" style="margin-top:0;flex:1"><label class="vh" for="psearch">Search notes</label><input type="search" id="psearch" data-input="pq" placeholder="Search ${esc(cur === 'all' ? 'all notes' : curName)}…" value="${esc(U.pq || '')}"></div>
 <div class="seg pseg" role="group" aria-label="View" style="margin-top:0"><button type="button" data-act="pview" data-id="list" aria-pressed="${U.pview !== 'grid'}" aria-label="List">${icon('rows', 18)}</button><button type="button" data-act="pview" data-id="grid" aria-pressed="${U.pview === 'grid'}" aria-label="Gallery">${icon('grid', 18)}</button></div></div>
-<div class="pbar"><h2 style="margin:0">${esc(curName)}${tag ? ` <small>#${esc(tag)}</small>` : ''} <small>${shown.length} ${shown.length === 1 ? 'note' : 'notes'}</small></h2><span>${cur !== 'all' && cur !== 'none' ? `<button type="button" class="linkish" data-act="folder-edit" data-id="${esc(cur)}">Edit folder</button> · ` : ''}<button type="button" class="linkish" data-act="psort">${U.psort === 'title' ? 'Sorted by title' : 'Sorted by date edited'}</button></span></div>
+<div class="pbar"><h2 style="margin:0">${esc(curName)}${tag ? ` <small>#${esc(tag)}</small>` : ''} <small>${shown.length} ${shown.length === 1 ? 'note' : 'notes'}</small></h2><span>${!['all','attached','none'].includes(cur) ? `<button type="button" class="linkish" data-act="folder-edit" data-id="${esc(cur)}">Edit folder</button> · ` : ''}<button type="button" class="linkish" data-act="psort">${U.psort === 'title' ? 'Sorted by title' : 'Sorted by date edited'}</button></span></div>
 ${list}</section></div>`;
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -221,10 +253,9 @@ const folderOf = p => (p.folder && (HOME.folders || []).some(f => f.id === p.fol
 const tagsOf = p => { const out = new Set(); const re = /(^|[\s(])#([\p{L}\p{N}][\p{L}\p{N}_-]{0,39})/gu; let m; const b = String(p.body || '').replace(/\]\([^)]*\)/g, ']'); while ((m = re.exec(b))) out.add(m[2].toLowerCase()); return [...out]; };
 
 /* ================= Sunday reset ================= */
-const RESET_STEPS = ['Look back', 'The week ahead', 'Meals', 'Money', 'House', 'Habits', 'Done'];
+const RESET_STEPS = ['Look back', 'The week ahead', 'Meals', 'Money', 'Home', 'Habits', 'Done'];
 function viewReset() {
  const s = Math.min(U.resetStep || 0, RESET_STEPS.length - 1), t = today();
- const ws = addDays(startOfWeek(t), pd(t).getDay() === 0 ? 1 : 0) > t ? startOfWeek(addDays(t, 1)) : startOfWeek(t);
  const wk0 = pd(t).getDay() === 0 ? addDays(t, 1) : t, wkEnd = addDays(wk0, 7);
  const steps = `<div class="steps" aria-hidden="true">${RESET_STEPS.map((x, i) => `<span${i <= s ? ' class="on"' : ''}></span>`).join('')}</div>`;
  const nav = (nextLabel) => `<div class="btns">${s ? '<button type="button" class="btn" data-act="reset-step" data-id="-1">Back</button>' : ''}<button type="button" class="btn primary" data-act="${s === RESET_STEPS.length - 2 ? 'reset-done' : 'reset-step'}" data-id="1">${nextLabel || 'Next'}</button></div>`;
@@ -232,28 +263,32 @@ function viewReset() {
  if (s === 0) {
   const week = allLog().filter(e => Date.now() - e.t < 7 * 864e5 && ['completed', 'checked in', 'paid', 'done'].includes(e.a));
   const by = HOME.people.map(p => [p, week.filter(e => e.who === p.id).length]);
-  const late = [...openTasks().filter(taskLate).map(r => ({ k: 'task', r })), ...routines().filter(routineLate).map(r => ({ k: 'routine', r })), ...bills().filter(billLate).map(r => ({ k: 'bill', r }))];
+  const late = datedWork(() => true).filter(x => x.late).sort(byDeadline);
   body = `<p class="lede">${week.length} things got done in the last 7 days.</p><div class="lb">${by.map(([p, n]) => `<div class="lbrow ${pc(p.id)}"><span>${shape(p.id, 14)} ${esc(p.name)}</span><span class="tr"><span style="width:${week.length ? Math.round(n / week.length * 100) : 0}%"></span></span><b>${n}</b></div>`).join('')}</div>
 ${section('Still late', late.length ? cards(late, { late: true }) : '<p class="empty">Nothing late. Great week.</p>', late.length || null)}`;
  } else if (s === 1) {
-  body = `<p class="lede">What’s coming up from ${esc(shortDate(wk0))} to ${esc(shortDate(addDays(wkEnd, -1)))}.</p>` + Array.from({ length: 7 }, (_, i) => addDays(wk0, i)).map(dd => { const its = itemsOn(dd); return `<h2><span>${esc(dayLabel(dd))}</span><small>${its.length || ''}</small></h2>${its.length ? cards(its, { day: dd }) : `<button type="button" class="empty" style="width:100%;text-align:left;border:0" data-act="new-event" data-id="${dd}">Free · add something</button>`}`; }).join('');
+  body = `<p class="lede">What’s coming up from ${esc(shortDate(wk0))} to ${esc(shortDate(addDays(wkEnd, -1)))}.</p>` + Array.from({ length: 7 }, (_, i) => addDays(wk0, i)).map(dd => { const its = itemsOn(dd, 'all'); return `<h2><span>${esc(dayLabel(dd))}</span><small>${its.length || ''}</small></h2>${its.length ? cards(its, { day: dd }) : `<button type="button" class="empty" style="width:100%;text-align:left;border:0" data-act="new-event" data-id="${dd}">Free · add something</button>`}`; }).join('');
  } else if (s === 2) {
   const ms = of('meal').filter(m => m.date >= wk0 && m.date < wkEnd);
-  body = `<p class="lede">${ms.length} of 7 dinners planned for the week.</p>${ms.length ? `<ul class="cards">${ms.sort((a, b) => a.date.localeCompare(b.date)).map(m => card({ k: 'meal', r: m, who: m.cook ? [m.cook] : [] })).join('')}</ul>` : ''}<div class="btns"><button type="button" class="btn" data-act="go-meals-week" data-id="${startOfWeek(wk0)}">Plan dinners</button><button type="button" class="btn" data-act="meals-shop-week" data-id="${startOfWeek(wk0)}">Add ingredients to the list</button></div>`;
+  const groc = groceryList();
+  const shopping = !groc ? '<button type="button" class="btn" data-act="new-shopping">Create shopping list</button>'
+   : unshoppedMeals(wk0).length ? `<button type="button" class="btn" data-act="meals-shop-week" data-id="${wk0}">Add ingredients to ${esc(groc.title)}</button>`
+   : `<button type="button" class="btn" data-act="open-list" data-id="${groc.id}">Open ${esc(groc.title)}</button>`;
+  body = `<p class="lede">${ms.length} of 7 dinners planned for the week.</p>${ms.length ? `<ul class="cards">${ms.sort((a, b) => a.date.localeCompare(b.date)).map(m => card({ k: 'meal', r: m, who: m.cook ? [m.cook] : [] })).join('')}</ul>` : ''}<div class="btns"><button type="button" class="btn" data-act="go-meals-week" data-id="${startOfWeek(wk0)}">Plan dinners</button>${shopping}</div>`;
  } else if (s === 3) {
   const due = bills().filter(b => !b.paidFor && b.due && b.due < addDays(t, 15));
   const budget = goals().find(g => /budget/i.test(g.title) && g.cadence);
   body = `<p class="lede">Bills due in the next two weeks: ${money(due.reduce((x, b) => x + (+b.amount || 0), 0))}.</p>${due.length ? cards(due.map(r => ({ k: 'bill', r })), { late: false }) : '<p class="empty">No bills due. Add your bills in Bills.</p>'}${budget ? `<h2>Budget check-in</h2><ul class="cards">${habitCard(budget)}</ul>` : ''}`;
  } else if (s === 4) {
   const rs = routines().filter(r => r.next && r.next < addDays(t, 15));
-  body = `<p class="lede">House jobs due in the next two weeks. Assign them so nobody has to ask.</p>${rs.length ? cards(rs.map(r => ({ k: 'routine', r })), {}) : '<p class="empty">Nothing due. Add house jobs in House.</p>'}`;
+  body = `<p class="lede">House jobs due in the next two weeks. Assign them so nobody has to ask.</p>${rs.length ? cards(rs.map(r => ({ k: 'routine', r })), {}) : '<p class="empty">Nothing due. Add recurring jobs in Home.</p>'}`;
  } else if (s === 5) {
   const hs = goals().filter(g => g.cadence && g.status !== 'Done' && ['Weekly', 'Biweekly', 'Monthly'].includes(g.cadence));
   body = `<p class="lede">Check in on this week’s habits.</p><ul class="cards">${hs.map(habitCard).join('')}</ul>`;
  } else {
-  body = `<section class="hero p2"><div class="for">${icon('reset', 18)} Done</div><div class="ttl">The week is planned</div><div class="sub">${HOME.lastReset ? 'Saved ' + esc(dayLabel(HOME.lastReset)) + '.' : ''} See you next Sunday.</div></section><div class="btns"><button type="button" class="btn" data-act="nav" data-v="today">Back to Today</button><button type="button" class="btn" data-act="reset-step" data-id="-99">Start over</button></div>`;
+  body = `<section class="hero p2"><div class="for">${icon('reset', 18)} Done</div><div class="ttl">The week is planned</div><div class="sub">${HOME.lastReset ? 'Saved ' + esc(dayLabel(HOME.lastReset)) + '.' : ''} See you next week.</div></section><div class="btns"><button type="button" class="btn" data-act="nav" data-v="today">Back to Today</button><button type="button" class="btn" data-act="reset-step" data-id="-99">Start over</button></div>`;
  }
- return `<h1 id="screen-title" tabindex="-1">Sunday reset</h1><p class="lede">Ten minutes together, once a week. Step ${s + 1} of ${RESET_STEPS.length}: <b style="color:var(--ink)">${RESET_STEPS[s]}</b></p>${steps}${body}${s < RESET_STEPS.length - 1 ? nav(s === RESET_STEPS.length - 2 ? 'Finish' : 'Next') : ''}`;
+ return `<h1 id="screen-title" tabindex="-1">Weekly review</h1><p class="lede">Ten minutes together, once a week. Step ${s + 1} of ${RESET_STEPS.length}: <b style="color:var(--ink)">${RESET_STEPS[s]}</b></p>${steps}${body}${s < RESET_STEPS.length - 1 ? nav(s === RESET_STEPS.length - 2 ? 'Finish' : 'Next') : ''}`;
 }
 
 /* ================= Activity (audit log) ================= */
@@ -265,7 +300,7 @@ function viewActivity() {
  const d30 = allLog().filter(e => Date.now() - e.t < 30 * 864e5 && ['completed', 'checked in', 'paid', 'done', 'got'].includes(e.a));
  const openBy = id => openTasks().filter(k => whoList(k.who).includes(id) && whoList(k.who).length === 1).length + routines().filter(r => whoList(r.who).includes(id) && whoList(r.who).length === 1 && r.next && r.next <= addDays(t, 14)).length;
  const mx = Math.max(1, ...HOME.people.map(p => Math.max(openBy(p.id), d30.filter(e => e.who === p.id).length)));
- const row = e => { const r = R.get(e.id); return `<div class="entry">${shape(e.who, 22, pName(e.who))}<div class="tx"><b>${esc(pName(e.who))}</b> ${esc(VERB[e.a] || e.a)} ${e.k && TYPE[e.k] ? esc(tName(e.k).toLowerCase()) + ' ' : ''}${r ? `<button type="button" class="linkish" style="padding:0;font-size:15px" data-act="open-rec" data-id="${e.id}">${esc(e.title)}</button>` : `<b>${esc(e.title)}</b>`}${e.d ? `<small>${esc(e.d)}</small>` : ''}<small>${new Date(e.t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></div>${e.a === 'deleted' && e.snap && !r ? `<button type="button" class="mini" data-act="restore" data-id="${esc(e.id)}" data-t="${e.t}">Restore</button>` : ''}</div>`; };
+ const row = e => { const r = R.get(e.id); return `<div class="entry">${shape(e.who, 22, pName(e.who))}<div class="tx"><b>${esc(pName(e.who))}</b> ${esc(VERB[e.a] || e.a)} ${e.k && TYPE[e.k] ? esc((r ? recordName(r) : tName(e.k)).toLowerCase()) + ' ' : ''}${r ? `<button type="button" class="linkish" style="padding:0;font-size:15px" data-act="open-rec" data-id="${e.id}">${esc(e.title)}</button>` : `<b>${esc(e.title)}</b>`}${e.d ? `<small>${esc(e.d)}</small>` : ''}<small>${new Date(e.t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</small></div>${e.a === 'deleted' && e.snap && !r ? `<button type="button" class="mini" data-act="restore" data-id="${esc(e.id)}" data-t="${e.t}">Restore</button>` : ''}</div>`; };
  return `<h1 id="screen-title" tabindex="-1">Activity</h1><p class="lede">Everything anyone in the household changes, for the last 60 days. Deleted things can be restored here.</p>
 <h2>Who’s carrying what</h2><div class="lb">${HOME.people.map(p => `<div class="lbrow ${pc(p.id)}"><span>${shape(p.id, 14)} ${esc(p.name)}</span><span class="tr" title="Open tasks and house jobs due soon"><span style="width:${Math.round(openBy(p.id) / mx * 100)}%"></span></span><b>${openBy(p.id)} open</b></div><div class="lbrow ${pc(p.id)}"><span style="color:var(--ink2)">done, 30 days</span><span class="tr"><span style="width:${Math.round(d30.filter(e => e.who === p.id).length / mx * 100)}%;opacity:.55"></span></span><b>${d30.filter(e => e.who === p.id).length}</b></div>`).join('')}</div>
 <p class="note">Open means tasks and house jobs (next two weeks) assigned to one person. Shared ones aren’t counted.</p>
@@ -289,11 +324,17 @@ ${typeof ACCOUNT !== 'undefined' ? ACCOUNT.html() : ''}
 <h2>Import</h2><p class="note" style="margin-top:0">Bring in a backup file or an import file. Anything already here is kept; only new things are added, so importing the same file twice is safe.</p><div class="btns" style="margin-top:0"><label class="btn" for="impfile">${icon('dl', 18)} Import a file (.json)</label><input type="file" id="impfile" accept=".json,application/json" data-input="import-file" class="vh"></div>
 <p class="note" style="margin-top:28px">Vesta is free software, under the AGPL. <a href="https://github.com/bxker/vesta" target="_blank" rel="noopener">Source code</a></p>`;
 }
+function householdLinks() {
+ return [['family', 'Family & settings', 'people'], ['activity', 'Activity', 'activity'], ['reset', 'Weekly review', 'reset']].map(([key, name, ic]) =>
+  `<button type="button" class="menu-row" data-act="nav" data-v="${key}">${icon(ic, 20)}${name}${icon('chevron', 16)}</button>`).join('');
+}
 function viewMore() {
  const C = counts();
- const t = (v, ic, cls, name, sub, late) => `<button type="button" class="tile ${cls}" data-act="nav" data-v="${v}"><span class="gi">${icon(ic)}</span><span class="gb" style="margin-top:10px">${name}${late ? ` <span class="cnt" style="margin-left:4px">${late}</span>` : ''}</span><span class="gs">${sub}</span></button>`;
- return `<h1 id="screen-title" tabindex="-1">More</h1><div class="tiles" style="margin-top:16px">
-${t('house', 'tool', 'p2', 'House', routines().length + ' jobs that repeat', C.house[0])}${t('chores', 'broom', 'p4', 'Chores', 'By room')}${t('money', 'bill', 'p1', 'Bills', bills().filter(b => !b.paidFor).length + ' to track', C.money[0])}${t('projects', 'project', 'p3', 'Projects', projects().filter(p => p.status !== 'Done').length + ' open')}${t('goals', 'goal', 'p4', 'Goals', goals().length + ' to work on')}${t('meals', 'meal', 'p3', 'Meals', 'Dinners and recipes')}${t('trips', 'plane', 'p0', 'Trips', trips().length + (trips().length === 1 ? ' trip' : ' trips'))}${t('pages', 'page', 'p1', 'Pages', pages().length + ' notes')}${t('reset', 'reset', 'p4', 'Sunday reset', 'Plan the week')}${t('activity', 'activity', 'pn', 'Activity', 'Who did what')}${t('family', 'people', 'p0', 'Family', 'Names, sharing, backup')}</div>`;
+ const info = { house: 'Jobs and chores', money: 'Payments', meals: 'Dinners and recipes', projects: 'Projects and trips', goals: 'Goals and habits', pages: 'Notes and folders' };
+ const tiles = NAV.slice(1).flatMap(([, links]) => links).map(([key, label, ic], i) =>
+  `<button type="button" class="tile p${[2, 3, 1, 0, 4, 2][i]}" data-act="nav" data-v="${key}"><span class="gi">${icon(ic)}</span><span class="gb">${label} ${cntHtml(C[key])}</span><span class="gs">${info[key]}</span></button>`).join('');
+ return `<h1 id="screen-title" tabindex="-1">More</h1><div class="tiles" style="margin-top:16px">${tiles}</div>
+ <button type="button" class="menu-row" data-act="household" aria-haspopup="dialog">${icon('home', 20)}<span>${esc(HOME.name || 'Our home')}<small>Settings, activity and weekly review</small></span>${icon('chevron', 16)}</button>`;
 }
 
 /* ================= render ================= */
@@ -309,10 +350,12 @@ function render(force) {
  const val = aid && 'value' in ae ? ae.value : null;
  const sy = window.scrollY;
  if (mode === 'connecting' || (mode === 'shared' && !loaded && !stale)) { $('app').innerHTML = top + '<p class="empty" style="margin-top:30px">Opening your home…</p>'; return; }
- const V = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, lists: viewLists, house: viewHouse, money: viewMoney, projects: viewProjects, goals: viewGoals, meals: viewMeals, trips: viewTrips, pages: viewPages, reset: viewReset, activity: viewActivity, family: viewFamily, more: viewMore, search: viewSearch }[U.view];
+ const V = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, lists: viewLists, house: viewHouse, money: viewMoney, projects: viewProjects, goals: viewGoals, meals: viewMeals, trips: viewProjects, pages: viewPages, reset: viewReset, activity: viewActivity, family: viewFamily, more: viewMore, search: viewSearch }[U.view];
  const note = stale && mode === 'shared' ? '<p class="empty" style="margin-top:10px">Can’t reach the shared space right now, so this may be out of date.</p>' : mode === 'shared' && loaded && !R.size && U.view !== 'today' ? '<p class="empty" style="margin-top:14px">Your home is empty. Add your first event, list or goal with the Add button.</p>' : '';
  const claimBox = needsClaim() ? `<section class="hero p4" style="margin-top:12px"><div class="for">${icon('people', 18)} One quick thing</div><div class="ttl" style="font-size:22px">Which one of you is this?</div><div class="sub">So everything you tick off and add is credited to you. You only do this once.${homeSaved ? '' : ' You can change the names in Family & settings.'}</div><div class="chips">${HOME.people.map(p => `<button type="button" class="chip" data-act="claim" data-id="${esc(p.id)}">${shape(p.id, 16)}&nbsp;I’m ${esc(p.name)}</button>`).join('')}</div></section>` : '';
+ const expanded = new Set([...$('app').querySelectorAll('details[data-disclosure][open]')].map(el => el.dataset.disclosure));
  $('app').innerHTML = top + claimBox + note + V();
+ for (const el of $('app').querySelectorAll('details[data-disclosure]')) if (expanded.has(el.dataset.disclosure)) el.open = true;
  if (draft && draft.value && U.view === 'today') {
   const field = $('cap-today');
   field.value = draft.value;
@@ -328,5 +371,6 @@ function render(force) {
  else window.scrollTo(0, sy);
  lastView = U.view + U.detail;
  const dt = U.detail && R.get(U.detail);
- document.title = (dt ? dt.title : U.view[0].toUpperCase() + U.view.slice(1)) + ' · Vesta';
+ const title = { house: 'Home', money: 'Bills', trips: 'Projects', pages: 'Notes', reset: 'Weekly review', family: 'Family & settings' };
+ document.title = (dt ? dt.title : title[U.view] || U.view[0].toUpperCase() + U.view.slice(1)) + ' · Vesta';
 }

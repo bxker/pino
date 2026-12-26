@@ -111,7 +111,7 @@ test('a 2-point chore, a task, a habit check-in and the Sunday reset make 5, and
     [['routine', 'Wipe sink', 2, 'ana'], ['task', 'Call the plumber', 1, 'ana'], ['habit', 'Walk', 1, 'ana'], ['reset', 'Sunday reset', 1, 'ana']]);
   const v = text(a.viewChores());
   assert.match(v, /This week, together 5 of 10 points 5 more to reach this week’s target/);
-  assert.match(v, /What counted this week \(4\) Wipe sink Chore · Today · Ana \+2 Call the plumber Task · Today · Ana \+1 Walk Habit · Today · Ana \+1 Sunday reset Sunday reset · Today · Ana \+1/);
+  assert.match(v, /What counted this week \(4\) Wipe sink Chore · Today · Ana \+2 Call the plumber Task · Today · Ana \+1 Walk Habit · Today · Ana \+1 Weekly review Today · Ana \+1/);
   // no ranking: nobody's total is shown
   assert.doesNotMatch(v, /Ana: \d|Ana \d+ points/);
 });
@@ -248,7 +248,7 @@ test('with scoring off, existing jobs keep their schedule and nothing is counted
 test('the chores address opens House on its Chores tab', () => {
   const r = load(['core.js', 'editor.js', 'views1.js', 'sheets.js', 'actions.js'], ['route', 'U', 'navOn'], "function render() {} const RESET_STEPS = ['Done']; location.hash = '#chores';");
   r.route();
-  assert.deepEqual([r.U.view, r.U.houseTab, r.navOn('chores'), r.navOn('house')], ['house', 'chores', true, false]);
+  assert.deepEqual([r.U.view, r.U.houseTab, r.navOn('chores'), r.navOn('house')], ['house', 'chores', false, true]);
 });
 
 test('status keeps a word and a mark without colour, and motion follows the device setting', () => {
@@ -261,7 +261,8 @@ test('status keeps a word and a mark without colour, and motion follows the devi
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important;transition:none!important\}\}/);
 });
 
-test('on a phone, More leads to Chores', () => {
+test('on a phone, More leads to Home and its room view', () => {
   const r = load(['core.js', 'editor.js', 'views1.js', 'views2.js', 'sheets.js', 'actions.js'], ['viewMore'], 'function viewSearch() { return ""; } window.scrollTo = () => {};');
-  assert.match(r.viewMore(), /data-v="chores"[^>]*>.*?Chores/s);
+  assert.match(r.viewMore(), /data-v="house"[^>]*>.*?Home/s);
+  assert.doesNotMatch(r.viewMore(), /data-v="chores"/);
 });
