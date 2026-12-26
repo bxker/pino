@@ -24,6 +24,8 @@ const qRange = (y, q) => [`${y}-${pad(q * 3 - 2)}-01`, ymd(new Date(y, q * 3, 0)
 
 /* ================= icons ================= */
 const I = {
+ chevron: 'M9 6l6 6-6 6', arrow: 'M4 12h16m-6-6 6 6-6 6', enter: 'M20 5v8H4m5-5-5 5 5 5',
+ pin: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  today: 'M12 3v2M12 19v2M5 12H3M21 12h-2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8z',
  cal: 'M4 6h16v14H4z M4 10h16 M9 3v4 M15 3v4', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
  task: 'M9 12l2 2 4-4 M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z',
@@ -50,9 +52,9 @@ const I = {
  fish: 'M3 12c3-5 10-6 14 0c-4 6-11 5-14 0z M17 12l4-3v6z', snow: 'M12 2v20 M3.3 7l17.4 10 M3.3 17l17.4-10',
  meat: 'M15 4a5 5 0 0 1 4 8l-6 6a4 4 0 0 1-6-6l6-6a5 5 0 0 1 2-2z M6 18l-2 2', soap: 'M9 10h6v11H9z M10.5 10V7h3v3 M12 7V4h4',
  can: 'M7 5h10v14H7z M7 9h10 M7 15h10', clock: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 7v5l3 2', photo: 'M4 6h16v13H4z M8 11a2 2 0 1 0 0-4 M4 17l5-5 4 4 3-3 4 4',
- snooze: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M9 9h6l-6 6h6', undo: 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3'
+ broom: 'M15 3l-4 8 M7 11h8l1.5 10h-11z M10 15v6 M13 15v6', snooze: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M9 9h6l-6 6h6', undo: 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3'
 };
-const icon = (k, sz) => `<svg viewBox="0 0 24 24"${sz ? ` width="${sz}" height="${sz}"` : ''} fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k] || k}"/></svg>`;
+const icon = (k, sz) => `<svg viewBox="0 0 24 24"${sz ? ` width="${sz}" height="${sz}"` : ''} fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k] || k}"/></svg>`;
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
 const SHAPES = ['M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20z', 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z', 'M12 2.5c.6 0 1.1.3 1.4.8l8.3 15.2c.6 1.1-.2 2.5-1.4 2.5H3.7c-1.2 0-2-1.4-1.4-2.5l8.3-15.2c.3-.5.8-.8 1.4-.8z', 'M12 2a5 5 0 0 1 5 5a5 5 0 0 1 0 10a5 5 0 0 1-10 0a5 5 0 0 1 0-10a5 5 0 0 1 5-5z', 'M12 2l3 7h7l-5.5 4.5 2 7.5L12 17l-6.5 4 2-7.5L2 9h7z'];
 const COLOR_NAMES = ['aqua circle', 'orange square', 'green triangle', 'yellow flower', 'blue star'];
@@ -64,8 +66,9 @@ const areaIcon = a => (AREAS[a] || [0, 'goal'])[1];
 const STATUS = ['Backlog', 'Planned', 'In progress', 'Done'];
 const PSTATUS = ['Idea', 'Planning', 'In progress', 'On hold', 'Done'];
 const CAD = ['', 'Daily', 'Weekly', 'Biweekly', 'Monthly', 'Quarterly'];
-const TYPE = { task: ['Task', 'task', 'p4'], event: ['Event', 'cal', 'p0'], item: ['List item', 'cart', 'p2'], list: ['List', 'list', 'p2'], goal: ['Goal', 'goal', 'p4'], meal: ['Dinner', 'meal', 'p3'], page: ['Page', 'page', 'p1'], routine: ['House job', 'tool', 'p2'], bill: ['Bill', 'bill', 'p1'], project: ['Project', 'project', 'p3'], trip: ['Trip', 'plane', 'p0'], pack: ['Packing item', 'pack', 'p0'], recipe: ['Recipe', 'recipe', 'p3'] };
+const TYPE = { task: ['Task', 'task', 'p4'], event: ['Event', 'cal', 'p0'], item: ['List item', 'cart', 'p2'], list: ['List', 'list', 'p2'], goal: ['Goal', 'goal', 'p4'], meal: ['Dinner', 'meal', 'p3'], page: ['Note', 'page', 'p1'], routine: ['House job', 'tool', 'p2'], bill: ['Bill', 'bill', 'p1'], project: ['Project', 'project', 'p3'], trip: ['Trip', 'plane', 'p0'], pack: ['Packing item', 'pack', 'p0'], recipe: ['Recipe', 'recipe', 'p3'] };
 const tName = k => (TYPE[k] || ['Item'])[0];
+const recordName = r => r.type === 'goal' && r.cadence ? 'Habit' : tName(r.type);
 const tIcon = k => (TYPE[k] || [0, 'page'])[1];
 const tCls = r => r.type === 'goal' ? areaCls(r.category) : (TYPE[r.type] || [0, 0, 'pn'])[2];
 const LINKABLE = ['task', 'event', 'goal', 'project', 'trip', 'bill', 'routine', 'page', 'recipe', 'list', 'meal'];
@@ -78,7 +81,8 @@ const LOGS = new Map();
 let DB = null, ASSETS = null, mode = 'connecting', loaded = false, homeLoaded = false, stale = false, loadTimer = null, readOnly = false;
 const LKEY = 'vesta.local';
 const queues = new Map();
-function enqueue(path, fn) { const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); queues.set(path, next.catch(() => {})); return next; }
+let writing = 0; // writes not finished yet: a reload would lose them
+function enqueue(path, fn) { writing++; const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); const done = () => { writing--; }; next.then(done, done); queues.set(path, next.catch(() => {})); return next; }
 function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ home: HOME, items: [...R.values()], logs: [...LOGS.values()] })); } catch (e) {} }
 function loadLocal() { try { const j = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (j) { if (j.home) { HOME = j.home; homeSaved = true; } (j.items || []).forEach(r => R.set(r.id, r)); (j.logs || []).forEach(l => LOGS.set(l.id, l)); } } catch (e) {} }
 function writeErr(e) {
@@ -139,7 +143,8 @@ async function connect() {
  let db = null;
  try { db = await cu('db'); } catch (e) { db = null; }
  cu('assets').then(a => { ASSETS = a; });
- if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); render(); return; }
+ loadZone();
+ if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); repairTurns(); render(); return; }
  DB = db; mode = 'shared';
  loadTimer = setTimeout(() => { stale = true; render(); }, 10000);
  db.collection('items').onSnapshot(snap => {
@@ -149,12 +154,12 @@ async function connect() {
   }
   if (!snap.metadata.fromCache) { loaded = true; stale = false; clearTimeout(loadTimer); }
   else if (snap.size) loaded = true;
-  inferPeople(); resolveMe(); render();
+  inferPeople(); resolveMe(); repairTurns(); render();
  }, e => { clearTimeout(loadTimer); stale = true; loaded = true; if (e && e.code === 'revoked') mode = 'gone'; render(); });
  db.doc('home/settings').onSnapshot(s => {
   if (s.exists) { const d = s.data(); if (d && Array.isArray(d.people)) { HOME = JSON.parse(JSON.stringify(d)); homeSaved = true; if (typeof ACCOUNT !== 'undefined') ACCOUNT.named(HOME.name); } }
   if (!s.metadata.fromCache) homeLoaded = true;
-  inferPeople(); resolveMe(); render();
+  inferPeople(); resolveMe(); repairTurns(); render();
  }, () => { homeLoaded = true; });
  db.collection('log').where('day', '>=', addDays(today(), -60)).onSnapshot(snap => {
   for (const ch of snap.docChanges()) { if (ch.type === 'removed') LOGS.delete(ch.doc.id); else { const d = ch.doc.data(); const mine = LOGS.get(ch.doc.id); if (!mine || !ch.doc.metadata.hasPendingWrites) LOGS.set(ch.doc.id, { ...d, id: ch.doc.id }); } }
@@ -194,7 +199,8 @@ const isEveryone = w => whoList(w).length >= HOME.people.length;
 const whoCls = w => { const l = whoList(w); return l.length === 1 ? pc(l[0]) : 'pn'; };
 const whoText = w => isEveryone(w) && HOME.people.length > 1 ? (HOME.people.length > 2 ? 'Everyone' : 'Both of us') : whoList(w).map(id => id === me() && ME ? 'You' : pName(id)).join(' & ');
 const shapes = (w, sz) => whoList(w).map(id => shape(id, sz)).join('');
-const forF = r => U.who === 'all' || whoList(r.who).includes(U.who);
+const forWho = (r, who) => who === 'all' || whoList(r.who).includes(who);
+const forF = r => forWho(r, U.who);
 
 /* ================= queries ================= */
 const of = t => { const out = []; for (const r of R.values()) if (r.type === t) out.push(r); return out; };
@@ -214,7 +220,12 @@ const trips = () => of('trip').sort((a, b) => (a.start || '9').localeCompare(b.s
 // Lists from before there was a choice have no kind, and go by their name.
 const groceryName = t => /groc|food|super|market|costco/i.test(t || '');
 const isGroceryList = l => !!l && !isPlainList(l) && (l.kind === 'grocery' || (!l.kind && groceryName(l.title)));
-const groceryList = () => lists().find(isGroceryList) || lists().find(l => !isPlainList(l));
+const shoppingLists = () => lists().filter(isGroceryList);
+function groceryList() {
+ const shopping = shoppingLists();
+ return shopping.find(l => l.id === U.shoppingId) || shopping[0] || lists().find(l => !isPlainList(l));
+}
+const unshoppedMeals = base => of('meal').filter(m => m.date >= base && m.date < addDays(base, 7) && !m.shopped && /[^,\s]/.test(m.ingredients || ''));
 function eventOn(e, day) {
  if (!e.date) return false;
  if (e.date === day) return true;
@@ -225,18 +236,18 @@ function eventOn(e, day) {
  if (e.repeat === 'yearly') return day.slice(5) === e.date.slice(5);
  return false;
 }
-const taskLate = t => !t.done && t.due && t.due < today();
+const taskLate = t => (!t.done && !!t.due && t.due < today()) || waitLate(t);
 const routineLate = r => r.next && r.next < today();
 const billLate = b => !b.paidFor && b.due && b.due < today() && !b.autopay;
-function itemsOn(day) {
+function itemsOn(day, who = U.who) {
  const out = [], t = today();
- for (const e of of('event')) if (eventOn(e, day) && forF(e)) out.push({ k: 'event', r: e, t: e.start || '', title: e.title, who: e.who });
- for (const k of tasks()) if (!k.done && k.due === day && forF(k)) out.push({ k: 'task', r: k, t: k.time || '97', title: k.title, who: k.who });
- for (const r of routines()) if (r.next === day && forF(r)) out.push({ k: 'routine', r, t: '96', title: r.title, who: r.who });
- for (const b of bills()) if (b.due === day && forF(b)) out.push({ k: 'bill', r: b, t: '95', title: b.title, who: b.who });
- for (const g of goals()) if (!g.cadence && g.due === day && g.status !== 'Done' && forF(g)) out.push({ k: 'goal', r: g, t: '98', title: g.title, who: g.who });
- for (const m of of('meal')) if (m.date === day && (U.who === 'all' || !m.cook || m.cook === U.who)) out.push({ k: 'meal', r: m, t: '18:30z', title: m.title, who: m.cook ? [m.cook] : [] });
- for (const tr of trips()) if (tr.start && tr.start <= day && day <= (tr.end || tr.start) && forF(tr)) out.push({ k: 'trip', r: tr, t: '00', title: tr.title, who: tr.who });
+ for (const e of of('event')) if (eventOn(e, day) && forWho(e, who)) out.push({ k: 'event', r: e, t: e.start || '', title: e.title, who: e.who });
+ for (const k of tasks()) if (!k.done && k.due === day && forWho(k, who)) out.push({ k: 'task', r: k, t: k.time || '97', title: k.title, who: k.who });
+ for (const r of routines()) if (r.next === day && forWho(r, who)) out.push({ k: 'routine', r, t: '96', title: r.title, who: r.who });
+ for (const b of bills()) if (b.due === day && forWho(b, who)) out.push({ k: 'bill', r: b, t: '95', title: b.title, who: b.who });
+ for (const g of goals()) if (!g.cadence && g.due === day && g.status !== 'Done' && forWho(g, who)) out.push({ k: 'goal', r: g, t: '98', title: g.title, who: g.who });
+ for (const m of of('meal')) if (m.date === day && (who === 'all' || !m.cook || m.cook === who)) out.push({ k: 'meal', r: m, t: '18:30z', title: m.title, who: m.cook ? [m.cook] : [] });
+ for (const tr of trips()) if (tr.start && tr.start <= day && day <= (tr.end || tr.start) && forWho(tr, who)) out.push({ k: 'trip', r: tr, t: '00', title: tr.title, who: tr.who });
  return out.sort((a, b) => a.t.localeCompare(b.t));
 }
 
@@ -254,7 +265,7 @@ function subOf(r) {
  if (r.type === 'task') return r.done ? 'Done' : r.due ? 'Due ' + dayLabel(r.due) + (r.every ? ' · ' + everyText(r) : '') : 'Task';
  if (r.type === 'bill') return money(r.amount) + (r.due ? ' · due ' + dayLabel(r.due) : '');
  if (r.type === 'routine') return 'Every ' + r.every + ' ' + r.unit + (r.next ? ' · next ' + dayLabel(r.next) : '');
- if (r.type === 'goal') return r.category || 'Goal';
+ if (r.type === 'goal') return r.category || recordName(r);
  if (r.type === 'trip') return r.start ? shortDate(r.start) : 'Trip';
  if (r.type === 'project') return r.status || 'Project';
  return tName(r.type);
@@ -263,9 +274,9 @@ function chip(r, removable) {
  return `<span class="lchip ${tCls(r)}"><button type="button" class="lbtn" data-act="open-rec" data-id="${r.id}">${icon(tIcon(r.type))}<span>${esc(r.title || 'Untitled')}</span></button>${removable ? `<button type="button" class="rm" data-act="unlink" data-id="${r.id}" aria-label="Remove link to ${esc(r.title)}">${icon('x', 14)}</button>` : ''}</span>`;
 }
 function linksBlock(r, title) {
- const out = linksOf(r).map(id => R.get(id)), back = backlinks(r.id).filter(b => !linksOf(r).includes(b.id) && !(r.type === 'project' && b.type === 'task' && b.project === r.id) && !(r.type === 'trip' && (b.type === 'pack' || b.trip === r.id)));
+ const out = linksOf(r).map(id => R.get(id)), back = backlinks(r.id).filter(b => !linksOf(r).includes(b.id) && !(['project', 'trip'].includes(r.type) && b.type === 'task' && b.project === r.id) && !(r.type === 'trip' && (b.type === 'pack' || b.trip === r.id)));
  return `<h2><span>${title || 'Linked'}</span><button type="button" class="linkish" data-act="pick-link" data-id="${r.id}">${icon('link', 16)} Link something</button></h2>
-<div class="links" data-linkbox="${r.id}">${out.map(x => chip(x, true)).join('')}${back.map(x => chip(x, false)).join('')}${!out.length && !back.length ? '<p class="note" style="margin:0">Nothing linked yet. Link events, tasks, bills, pages and more so they show up together.</p>' : ''}</div>`;
+<div class="links" data-linkbox="${r.id}">${out.map(x => chip(x, true)).join('')}${back.map(x => chip(x, false)).join('')}${!out.length && !back.length ? '<p class="note" style="margin:0">Nothing linked yet. Link events, tasks, bills, notes and more so they show up together.</p>' : ''}</div>`;
 }
 const linkBadge = r => { const n = related(r).length; return n ? `<span class="lk">${icon('link')}${n}</span>` : ''; };
 
@@ -309,13 +320,200 @@ function taskNext(k) {
  while (stepDate(base, i * n, k.unit) <= after) i++;
  return stepDate(base, i * n, k.unit);
 }
+/* ================= tasks waiting on someone ================= */
+// While a task waits, due is the follow-up date and its own deadline and time wait in waitDue and
+// waitTime. Reminders on the server and on devices then follow the follow-up date by themselves.
+const waitState = (k, day = today()) => !k || k.done || !k.waitOn ? '' : k.due && k.due > day ? 'waiting' : 'back';
+function waitSaved({ due, time, waitOn, until }) {
+ waitOn = String(waitOn || '').trim().slice(0, 60);
+ return waitOn ? { waitOn, waitDue: due || '', waitTime: time || '', due: until || addDays(today(), 7), time: '' } : { waitOn: '', waitDue: '', waitTime: '', due: due || '', time: time || '' };
+}
+// A deadline that passes while the task waits or before its follow-up: no reminder fires for it
+// then, so it shows as late.
+const waitLate = (k, day = today()) => !!waitState(k, day) && !!k.waitDue && k.waitDue < day;
+const waitWarn = (due, until) => due && until && until > due ? `That’s after it’s due (${shortDate(due)}). There’s no reminder for the due date while it waits, and it shows as late once that passes.` : '';
+const waitStop = k => k && k.waitOn ? { waitOn: '', waitDue: '', waitTime: '', due: k.waitDue || '', time: k.waitTime || '' } : {};
+
+/* ================= house jobs that take turns ================= */
+// turns is the order people take a job in, and who is whoever does the turn now. turnOf is the
+// person whose turn it is while someone else does it. A swap is a trade: Ben does Ana's turn now,
+// and Ana does Ben's next one, so each keeps the same number of turns. trades holds the swaps still
+// to settle: { a, b } means a does b's next turn; open means it was made for the turn now, not done
+// yet, and debt is the payback that turn was, which a skip moves on rather than forgives.
+// People taken off the household drop out of the order and their trades here, wherever it is read.
+const turnOrder = r => [...new Set(Array.isArray(r && r.turns) ? r.turns : [])].filter(id => typeof id === 'string' && person(id));
+const takesTurns = r => turnOrder(r).length > 1;
+// The first one still in the order after id's place in the saved turns, for someone who has left.
+function turnPast(r, id) {
+ const raw = Array.isArray(r.turns) ? r.turns : [], o = turnOrder(r), i = raw.indexOf(id);
+ if (i < 0) return '';
+ for (let n = 1; n <= raw.length; n++) { const x = raw[(i + n) % raw.length]; if (o.includes(x)) return x; }
+ return '';
+}
+function turnHolder(r) {
+ const o = turnOrder(r); if (!o.length) return '';
+ if (r.turnOf) { if (o.includes(r.turnOf)) return r.turnOf; const p = turnPast(r, r.turnOf); if (p) return p; }
+ const raw = Array.isArray(r.who) ? r.who : [], w = raw.filter(id => o.includes(id));
+ return w[0] || (raw.length === 1 && turnPast(r, raw[0])) || o[0];
+}
+const turnAfter = (r, id) => { const o = turnOrder(r); return o.length ? o[(o.indexOf(id) + 1) % o.length] : ''; };
+function turnTrades(r) {
+ const o = turnOrder(r), ok = t => t && o.includes(t.a) && o.includes(t.b) && t.a !== t.b;
+ return (Array.isArray(r && r.trades) ? r.trades : []).filter(ok).map(t => t.open ? { a: t.a, b: t.b, open: true, ...(ok(t.debt) ? { debt: { a: t.debt.a, b: t.debt.b } } : {}) } : { a: t.a, b: t.b });
+}
+const turnOpen = r => turnTrades(r).find(t => t.open);
+function turnDoer(r) { const h = turnHolder(r), o = turnOrder(r), w = (Array.isArray(r.who) ? r.who : []).filter(id => person(id)); return w.length === 1 && (o.includes(w[0]) || r.turnOf) ? w[0] : h; }
+// Who does slot s's turn: s, unless someone owes s a turn from a swap.
+function turnTo(s, trades) {
+ const i = trades.findIndex(t => !t.open && t.b === s);
+ return i < 0 ? { who: [s], turnOf: '', trades } : { who: [trades[i].a], turnOf: s, trades: trades.filter((_, j) => j !== i) };
+}
+// The payback this turn is, if any: someone in the order doing another's turn with no swap open.
+function turnDebt(r) {
+ const open = turnOpen(r); if (open) return open.debt || null;
+ const h = turnHolder(r), d = turnDoer(r);
+ return d !== h && turnOrder(r).includes(d) ? { a: d, b: h } : null;
+}
+// Done: the swap made for this turn is now owed back. Skipped: nobody did it, so a swap made for it
+// is off, but a payback it was moves on to the owner's next turn.
+const turnDone = r => takesTurns(r) ? turnTo(turnAfter(r, turnHolder(r)), turnTrades(r).map(t => ({ a: t.a, b: t.b }))) : {};
+function turnSkip(r) {
+ if (!takesTurns(r)) return {};
+ const debt = turnDebt(r);
+ return turnTo(turnAfter(r, turnHolder(r)), [...turnTrades(r).filter(t => !t.open), ...(debt ? [debt] : [])]);
+}
+function turnGive(r, id) {
+ if (!takesTurns(r) || !turnOrder(r).includes(id)) return {};
+ const h = turnHolder(r), open = turnOpen(r), from = open ? open.a : turnDoer(r), kept = turnTrades(r).filter(t => !t.open);
+ if (id === from) return { who: [from], turnOf: from === h ? '' : h, trades: kept };
+ const debt = turnDebt(r);
+ return { who: [id], turnOf: id === h ? '' : h, trades: [...kept, { a: from, b: id, open: true, ...(debt ? { debt } : {}) }] };
+}
+// What a saved job keeps from its sheet: with an order of two or more, the turn and any swaps stay as
+// they are while the people in them are still in the order; else the turn goes to whoever's next.
+function turnsSaved(r, turns, who) {
+ const now = turnOrder({ turns });
+ if (now.length < 2) return { who: now.length ? now : who, turns: [], turnOf: '', trades: [] };
+ const next = { ...r, turns: now }, d = turnDoer(next), h = turnHolder(next), trades = turnTrades(next), open = trades.find(t => t.open);
+ const keep = (r.turnOf ? now.includes(r.turnOf) : true) && now.includes(d) && (!open || open.b === d);
+ if (keep && (d !== h || whoList(r.who).length === 1)) return { who: [d], turns: now, turnOf: d === h ? '' : h, trades };
+ return { who: [h], turns: now, turnOf: '', trades: trades.filter(t => !t.open) };
+}
+// who has to name whoever does the turn, or reminders go to the wrong people. It stops doing so when
+// that person leaves the household, or for jobs saved with turns and no one person in who, and a
+// swap goes stale when one of its two people leaves. Each device puts it right when it sees this;
+// they all write the same value, so it settles at once.
+function turnRepair(r) {
+ if (!takesTurns(r)) return null;
+ const o = turnOrder(r), raw = Array.isArray(r.who) ? r.who : [], trades = turnTrades(r), open = trades.find(t => t.open);
+ const whoOk = raw.length === 1 && person(raw[0]) && (o.includes(raw[0]) || (r.turnOf && o.includes(r.turnOf))) && (!r.turnOf || o.includes(r.turnOf)) && (!open || open.b === raw[0]);
+ const tradesOk = trades.length === (Array.isArray(r.trades) ? r.trades.length : 0);
+ if (whoOk && tradesOk) return null;
+ return whoOk ? { trades } : { who: [turnHolder(r)], turnOf: '', trades: trades.filter(t => !t.open) };
+}
+function repairTurns() {
+ if (!loaded || !homeLoaded || !homeSaved || readOnly) return;
+ for (const r of routines()) { const ch = turnRepair(r); if (ch) patch(r.id, ch, false); }
+}
+const moveIn = (list, id, dir) => { const a = list.slice(), i = a.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; };
+const turnYou = id => id === me() && ME;
+const turnName = id => turnYou(id) ? 'Your' : pName(id) + '’s';
+const turnWho = id => turnYou(id) ? 'you' : pName(id);
+function turnText(r) {
+ const h = turnHolder(r), d = turnDoer(r), open = turnOpen(r), nx = (turnDone(r).who || [])[0], slot = turnAfter(r, h);
+ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+ const now = d === h ? turnName(h) + ' turn' : cap(turnWho(d)) + (turnYou(d) ? ' are' : ' is') + ' doing ' + (turnYou(h) ? 'your' : pName(h) + '’s') + ' turn' + (open ? (open.a === h ? ', swapped' : ', swapped with ' + turnWho(open.a)) : '');
+ return now + ' · then ' + turnWho(nx) + (nx !== slot ? ' in place of ' + turnWho(slot) : '');
+}
+
+/* ================= chores: house jobs by room ================= */
+// A chore is a house job: area is its room and effort how big it is. Status is always given in
+// words too, so it reads without colour.
+const EFFORT = { small: ['Small', 1, 10, 'about 10 minutes'], medium: ['Medium', 2, 30, 'about 30 minutes'], large: ['Large', 3, 60, 'an hour or more'] };
+const effortOf = r => r && EFFORT[r.effort] ? r.effort : '';
+const effortPts = r => effortOf(r) ? EFFORT[r.effort][1] : 1;
+const effortMin = r => effortOf(r) ? EFFORT[r.effort][2] : 30; // not set: taken as medium when suggesting
+const ROOMS = ['Kitchen', 'Bathroom', 'Bedroom', 'Living room', 'Laundry', 'Outside'];
+const roomOf = r => String((r && r.area) || '').trim();
+const CHORE_STATE = { late: 'Overdue', soon: 'Due soon', ok: 'Up to date' }, STATE_RANK = { late: 0, soon: 1, ok: 2 };
+// Due soon: today or in the next two days.
+const choreState = (r, day = today()) => !r.next ? 'ok' : r.next < day ? 'late' : r.next <= addDays(day, 2) ? 'soon' : 'ok';
+const roomState = (jobs, day) => jobs.reduce((w, r) => { const s = choreState(r, day); return STATE_RANK[s] < STATE_RANK[w] ? s : w; }, 'ok');
+// Rooms that need attention first, then by name; jobs with no room come last.
+function choreRooms(jobs, day = today()) {
+ const by = new Map(); for (const r of jobs) { const k = roomOf(r); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+ return [...by].map(([room, js]) => ({ room, jobs: js.sort((a, b) => (a.next || '9').localeCompare(b.next || '9')), state: roomState(js, day) }))
+  .sort((a, b) => (!a.room - !b.room) || STATE_RANK[a.state] - STATE_RANK[b.state] || a.room.localeCompare(b.room));
+}
+// What to do with the time there is: the most urgent overdue or due-soon jobs that fit, three at
+// most. Jobs not due yet aren't offered, so nobody is nudged to do one early.
+function choreSuggest(jobs, minutes, day = today()) {
+ const out = []; let left = minutes;
+ for (const r of jobs.filter(x => effortMin(x) <= minutes && choreState(x, day) !== 'ok').sort((a, b) => (a.next || '9').localeCompare(b.next || '9'))) {
+  if (out.length === 3) break; if (effortMin(r) <= left) { out.push(r); left -= effortMin(r); }
+ }
+ return out;
+}
+const unassigned = r => !takesTurns(r) && !(Array.isArray(r.who) && r.who.some(id => person(id)));
+
+/* ================= shared points (opt in) ================= */
+// One award per completed occurrence, as an item whose id comes from the occurrence: two devices
+// or a retry write the same document, and undo deletes just that one. Weeks start on Monday, read
+// in the household's (the server's) time zone when this device knows it. A week that has ended
+// keeps its awards: undoing something from it takes nothing away.
+const pointsOn = () => !!(HOME.points && HOME.points.on);
+// The server's zone, asked for once at start (the same answer prepared.js reads) and kept for next time.
+// Kept per household, so switching households never uses another one's zone.
+const zoneKey = () => 'vesta.zone.' + ((VESTA.household && VESTA.household.id) || 'local');
+let HOME_ZONE = '';
+try { HOME_ZONE = localStorage.getItem(zoneKey()) || ''; } catch (e) {}
+function loadZone() {
+ const h = VESTA.household; if (!h || !h.id || typeof fetch !== 'function') return;
+ fetch('/api/h/' + h.id + '/notices', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+  if (!j || typeof j.zone !== 'string') return; HOME_ZONE = j.zone;
+  try { localStorage.setItem(zoneKey(), j.zone); } catch (e) {}
+ }, () => {});
+}
+const homeZone = () => { const n = window.VESTA_NOTICES, s = n && n.state && n.state.status; return s && typeof s.zone === 'string' && s.zone ? s.zone : HOME_ZONE; };
+function homeDay(ms = Date.now()) {
+ const z = homeZone(); if (!z) return ymd(new Date(ms));
+ try { const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value; return `${p.year}-${p.month}-${p.day}`; } catch (e) { return ymd(new Date(ms)); }
+}
+const thisWeek = () => startOfWeek(homeDay());
+const awardKey = (kind, id, occ) => [kind, id, occ].join('_');
+const awardId = key => ('aw_' + key).replace(/[^\w\-.~:@+]/g, '_').slice(0, 200);
+const awardPts = a => Math.max(1, Math.min(3, Math.round(+a.pts) || 1));
+const awardsIn = week => of('award').filter(a => a.week === week).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+const weekPoints = week => awardsIn(week).reduce((s, a) => s + awardPts(a), 0);
+// The target set for a week, else the last one set before it.
+function targetFor(week) {
+ const ts = (HOME.points && HOME.points.targets) || {}, k = Object.keys(ts).filter(x => x <= week && +ts[x] > 0).sort().pop();
+ return k ? +ts[k] : 10;
+}
+function credit(kind, r, occ, pts = 1) {
+ if (!pointsOn() || !r) return null;
+ const key = awardKey(kind, r.id, occ || ''), id = awardId(key); if (R.has(id)) return null;
+ const day = homeDay();
+ return put({ id, type: 'award', key, kind, item: r.id, title: String(r.title || '').slice(0, 120), pts, day, week: startOfWeek(day), createdAt: Date.now() }, false);
+}
+function uncredit(kind, r, occ) {
+ if (!r) return; const a = R.get(awardId(awardKey(kind, r.id, occ || '')));
+ if (a && a.week === thisWeek()) del(a.id, true);
+}
+// What the toast adds after a completion that earned points.
+function pointsNote(a) {
+ if (!a) return '';
+ const n = weekPoints(a.week), tg = targetFor(a.week), p = awardPts(a);
+ return ` · +${p} ${p === 1 ? 'point' : 'points'}, ${n} of ${tg} this week` + (n >= tg && n - p < tg ? '. You reached the target together' : '');
+}
+
 const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === 'quarterly' ? addMonths(due, 3) : rep === 'yearly' ? addMonths(due, 12) : rep === 'biweekly' ? addDays(due, 14) : rep === 'weekly' ? addDays(due, 7) : '';
 
 /* ================= ui state ================= */
 const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more', 'search'];
-const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all' };
-try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
-const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
+const U = { view: 'today', who: 'all', calDay: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, resetStep: 0, actWho: 'all', houseTab: 'jobs', choreMin: 10, choreQuick: false };
+try { const s = JSON.parse(localStorage.getItem('vesta.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'shoppingId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
+const saveUi = () => { try { localStorage.setItem('vesta.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, shoppingId: U.shoppingId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
 
 /* ================= theme (per device) ================= */
 let THEME = 'auto';
@@ -328,6 +526,67 @@ function setTheme(t) {
 const THEME_ICON = { light: 'today', dark: 'M15 3a9 9 0 1 0 6 12a7 7 0 1 1-6-12z', auto: 'M12 3a9 9 0 1 1 0 18z M12 3a9 9 0 1 0 0 18' };
 const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 const themeBtn = () => `<button type="button" class="thbtn" data-act="theme-cycle" aria-label="Theme: ${THEME_LABEL[THEME]}. Switch theme">${icon(THEME_ICON[THEME])}${THEME_LABEL[THEME]}</button>`;
+/* ================= a page from an older release ================= */
+// A Home Screen app can keep its page for days, or start from an old copy of it, while this
+// code loads fresh: a new release then runs inside the last one's page and styles. The release
+// is stamped into index.html when the image is built (Dockerfile). Coming to the front, the app
+// asks the server for its page; if it has a newer release, the app reloads the next time it
+// goes to the background, once it has saved, and only if nothing would be lost.
+const pageBuild = () => { const m = document.querySelector?.('meta[name="vesta-build"]'); return m ? m.getAttribute('content') : null; };
+function serverBuild(html) { return (/<meta name="vesta-build" content="([^"]*)">/.exec(html) || [])[1] || ''; }
+// tried: releases this device already reloaded for, so two servers in turn can't bounce it.
+function reloadFor(page, server, tried) { return !!server && server !== page && !tried.includes(server); }
+function busy(s) { return !!(s.sheet || s.toast || s.typing || s.unsaved || s.writes > 0); }
+const TRIED = 'vesta.reloadedFor', stores = [() => sessionStorage, () => localStorage];
+const FIELDS = ['#app input:not([type])', ...['text', 'search', 'email', 'url', 'tel', 'number'].map(t => `#app input[type=${t}]`), '#app textarea'].join(',');
+// The reloaded page's address says which release it came for (?r=), for when storage can't.
+// Read it once, then take it out of the address.
+let triedHere = '';
+try {
+ const u = new URL(location.href); triedHere = u.searchParams.get('r') || '';
+ if (triedHere) { u.searchParams.delete('r'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+} catch (e) {}
+function triedBuilds() {
+ const out = new Set();
+ for (const st of stores) { try { (st().getItem(TRIED) || '').split(' ').forEach(v => v && out.add(v)); } catch (e) {} }
+ if (triedHere) out.add(triedHere);
+ return [...out];
+}
+function pageState() {
+ const q = sel => document.querySelector(sel), all = sel => [...document.querySelectorAll(sel)], ae = document.activeElement;
+ return {
+  sheet: !!q('#sheet.on,#picker.on'), toast: !!q('#toast.show'),
+  typing: !!(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)),
+  // an editor waiting to save, or text typed into a field and not saved yet, focused or not
+  unsaved: all('.ed').some(ed => ed._t) || all(FIELDS).some(i => i.value !== i.defaultValue),
+  writes: writing,
+ };
+}
+let newBuild = '', buildAt = 0;
+function checkBuild() {
+ if (typeof fetch !== 'function' || !document.querySelector || document.hidden || Date.now() - buildAt < 60e3) return;
+ buildAt = Date.now();
+ fetch('/', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(html => {
+  const now = serverBuild(html);
+  newBuild = reloadFor(pageBuild(), now, triedBuilds()) ? now : '';
+ }).catch(() => {});
+}
+function reloadNow() {
+ if (!newBuild || !document.hidden || busy(pageState())) return false;
+ const v = newBuild, list = [...triedBuilds().filter(x => x !== v), v].slice(-5).join(' ');
+ for (const st of stores) { try { st().setItem(TRIED, list); } catch (e) {} }
+ const u = new URL(location.href); u.searchParams.set('r', v);
+ location.replace(u.pathname + u.search + u.hash);
+ return true;
+}
+function leaving() {
+ if (!newBuild) return;
+ if (typeof edFlush === 'function') document.querySelectorAll('.ed').forEach(edFlush);
+ // A save just started waits a moment; if it's still going, the next time in the background.
+ if (writing) setTimeout(reloadNow, 1500); else reloadNow();
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? leaving() : checkBuild()));
+setTimeout(checkBuild, 2000);
 /* ================= toast ================= */
 let tT, undoFn = null;
 function toast(msg, undo) { $('toast-text').textContent = msg; undoFn = undo || null; $('toast-undo').style.display = undo ? '' : 'none'; $('toast').classList.add('show'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.remove('show'), 5000); }

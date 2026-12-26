@@ -48,9 +48,10 @@ from there, in Family & settings.
 
 With `VESTA_BACKUP_DIR` set, Vesta writes `vesta-<date>.tar.gz` there every night at 3:00, and one
 more the first time a new version starts (`vesta-<date>-before-<version>.tar.gz`). They hold
-everything but the photos, which are copied once to `photos/`. Archives are deleted after 30 days,
-but only after a newer one was written and read back. Family & settings shows when the last one was
-made.
+everything but the photos, which are copied once to `photos/`. Vesta gives the archive its final
+name only after reading it back and copying the photos. If a nightly photo copy fails, Vesta
+keeps the previous backups and retries in 10 minutes. After a successful backup, Vesta deletes
+archives older than 30 days. Family & settings shows the last successful nightly backup.
 
 Use another volume than the one with the data, and copy it to another machine as well: a backup on
 the same disk goes when the disk does. Backups hold the notification keys and all the data, so keep
@@ -126,7 +127,8 @@ Vesta was called Pino before 2.0. To update:
 
 Versions follow [semantic versioning](https://semver.org), worked out from the commits merged to
 `main` since the last release. Each release is a `v<version>` tag, a GitHub release and the image
-`ghcr.io/bxker/vesta:<version>`.
+`ghcr.io/bxker/vesta:<version>`. The image build writes the version into the app's page and its
+stylesheet's address, so a Home Screen app still showing an older release reloads once it's updated.
 
 | Commit or pull request title | Release |
 | --- | --- |

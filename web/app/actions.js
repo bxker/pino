@@ -1,7 +1,13 @@
 'use strict';
 /* ================= routing ================= */
 function route() {
- const h = decodeURIComponent(location.hash.slice(1)); const [v, id] = h.split('-p-');
+ const h = decodeURIComponent(location.hash.slice(1)); let [v, id] = h.split('-p-');
+ // The original chores link still opens the room view.
+ if (['house', 'chores', 'house-time'].includes(v)) {
+  U.houseTab = { house: 'jobs', chores: 'chores', 'house-time': 'time' }[v]; v = 'house';
+ }
+ if (id && (v === 'trips' && U.planFilter === 'projects' || v === 'projects' && U.planFilter === 'trips')) U.planFilter = 'all';
+ U.planPanel = 'work';
  U.view = VIEWS.includes(v) ? v : 'today'; U.detail = ['projects', 'trips', 'pages'].includes(U.view) && id ? id : null;
  render(true);
 }
@@ -25,21 +31,47 @@ function addLinks(owner, ids) {
  patch(owner, { links: cur }, 'edited', 'Linked ' + ids.map(i => (R.get(i) || {}).title).join(', '));
 }
 function finishTask(id) {
- const k = R.get(id); if (!k) return;
- if (k.done) { patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'); return; }
+ const k0 = R.get(id); if (!k0) return;
+ if (k0.done) { patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'); uncredit('task', k0, 'once'); return; }
+ // Done ends any waiting: the task's own deadline and time come back first.
+ const unwait = waitStop(k0), k = { ...k0, ...unwait }, wait = { waitOn: k0.waitOn || '', waitDue: k0.waitDue || '', waitTime: k0.waitTime || '', time: k0.time || '' };
  if (k.every) { // it stays, with its next date
-  const prev = { due: k.due, lastDone: k.lastDone || '', lastBy: k.lastBy || '' }, next = taskNext(k);
-  patch(id, { due: next, lastDone: today(), lastBy: me() }, 'completed', 'Next ' + shortDate(next));
-  toast(`Done: ${k.title}. Next ${dayLabel(next)}`, () => patch(id, prev, 'reopened')); return;
+  const prev = { due: k0.due, lastDone: k.lastDone || '', lastBy: k.lastBy || '', ...(k0.waitOn ? wait : {}) }, next = taskNext(k);
+  patch(id, { ...unwait, due: next, lastDone: today(), lastBy: me() }, 'completed', 'Next ' + shortDate(next));
+  // each date of a repeating task is its own occurrence, and can earn again
+  const occ = k.due || '', a = credit('task', k, occ);
+  toast(`Done: ${k.title}. Next ${dayLabel(next)}${pointsNote(a)}`, () => { patch(id, prev, 'reopened'); uncredit('task', k, occ); }); return;
  }
- patch(id, { done: true, doneAt: Date.now(), doneBy: me() }, 'completed');
- toast('Done: ' + k.title, () => patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'));
+ patch(id, { ...unwait, done: true, doneAt: Date.now(), doneBy: me() }, 'completed');
+ const a = credit('task', k, 'once');
+ toast('Done: ' + k.title + pointsNote(a), () => { patch(id, { done: false, doneAt: 0, doneBy: '', ...(k0.waitOn ? { ...wait, due: k0.due } : {}) }, 'reopened'); uncredit('task', k, 'once'); });
+}
+function stopWaiting(id) {
+ const k = R.get(id); if (!k || !k.waitOn) return; const ch = waitStop(k);
+ const prev = { waitOn: k.waitOn, waitDue: k.waitDue || '', waitTime: k.waitTime || '', due: k.due, time: k.time || '' };
+ patch(id, ch, 'edited', 'Stopped waiting on ' + k.waitOn);
+ toast(`Back in your tasks${ch.due ? ', due ' + dayLabel(ch.due) : ''}`, () => patch(id, prev, 'edited'));
 }
 function routineDone(id) {
- const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history };
- const next = stepDate(today(), +r.every || 1, r.unit || 'months');
- patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12) }, 'done', 'Next ' + shortDate(next));
- toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}`, () => patch(id, prev, 'reopened'));
+ const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
+ const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? (turnYou(turn.who[0]) ? '. You’re next' : '. ' + pName(turn.who[0]) + ' is next') : '';
+ patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + ' is next' : ''));
+ // one award per job per day, the household's, to whoever ticked it: a second tick that day, from any phone, earns nothing
+ const occ = homeDay(), a = credit('routine', r, occ, effortPts(r));
+ toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}${by}${pointsNote(a)}`, () => { patch(id, prev, 'reopened'); uncredit('routine', r, occ); });
+}
+// A goal reaching Done earns once; leaving Done this week takes it back.
+function goalMoved(g, was, now) {
+ if (now === 'Done' && was !== 'Done') return credit('goal', g, 'done');
+ if (was === 'Done' && now !== 'Done') uncredit('goal', g, 'done');
+ return null;
+}
+// Skip passes the turn on without doing the job; a swap trades this turn for the other person's next.
+function routineTurn(id, to) {
+ const r = R.get(id); if (!takesTurns(r || {})) return; const prev = { who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
+ const ch = to ? turnGive(r, to) : turnSkip(r); if (!ch.who) return;
+ patch(id, ch, 'edited', to ? 'Swapped the turn with ' + pName(to) : 'Skipped ' + pName(turnHolder(r)) + '’s turn');
+ toast(to ? `${pName(ch.who[0])} has this turn now` : `${turnName(ch.who[0])} turn now`, () => patch(id, prev, 'edited', 'Undid the turn change'));
 }
 function billPaid(id) {
  const b = R.get(id); if (!b) return; const prev = { due: b.due, paidFor: b.paidFor, history: b.history };
@@ -48,9 +80,9 @@ function billPaid(id) {
  patch(id, nx ? { due: nx, history: hist } : { paidFor: true, history: hist }, 'paid', money(b.amount) + (nx ? ' · next due ' + shortDate(nx) : ''));
  toast(`Paid ${b.title}${nx ? '. Next due ' + shortDate(nx) : ''}`, () => patch(id, prev, 'reopened'));
 }
-function shopWeek(base) {
- const groc = groceryList(); if (!groc) { toast('Make a list first.'); return; }
- const ms = of('meal').filter(m => m.date >= base && m.date < addDays(base, 7) && !m.shopped);
+function shopWeek(base, groc = groceryList()) {
+ if (!groc || groc.type !== 'list' || isPlainList(groc)) { toast('Make a list first.'); return; }
+ const ms = unshoppedMeals(base);
  const have = new Set(itemsOf(groc.id).filter(i => !i.done).map(i => i.title.toLowerCase())); let n = 0, o = Date.now();
  for (const m of ms) { for (const raw of String(m.ingredients || '').split(/\n|,/)) { const t = raw.trim(); if (!t || have.has(t.toLowerCase())) continue; have.add(t.toLowerCase()); put({ id: uid('it'), type: 'item', list: groc.id, title: t, done: false, order: o++, qty: 'for ' + m.title, section: guessSection(t) }, false); n++; } patch(m.id, { shopped: true }, false); }
  if (n) logAct('added', { id: groc.id, type: 'list', title: groc.title }, n + ' ingredients from the meal plan');
@@ -65,10 +97,20 @@ const csvCell = v => { v = Array.isArray(v) ? v.map(x => person(x) ? pName(x) : 
 function act(a, el) {
  const id = el.dataset.id;
  switch (a) {
-  case 'nav': closeSheet(); go(el.dataset.v); break;
+  case 'nav':
+   closeSheet();
+   if (el.dataset.v === 'projects' && !U.detail) U.planFilter = 'all';
+   if (el.dataset.v === 'reset' && U.resetStep === RESET_STEPS.length - 1) U.resetStep = 0; go(el.dataset.v); break;
   case 'who': U.who = id; saveUi(); render(); break;
   case 'close': closeSheet(); break;
   case 'open-rec': openRec(id); break;
+  case 'household': openSheet(shead(esc(HOME.name || 'Our home')) + householdLinks()); break;
+  case 'show-late': $('overdue').focus({ preventScroll: true }); $('overdue').scrollIntoView({ block: 'start' }); break;
+  case 'quick-add': sheetQuick(); break;
+  case 'shortcuts': {
+   const open = U[id + 'Open'] = !U[id + 'Open'];
+   el.setAttribute('aria-expanded', String(open)); $('links-' + id).hidden = !open; break;
+  }
   case 'search': openSearch(); break;
   case 'edit-rec': { const r = R.get(id); if (r) ({ project: sheetProject, trip: sheetTrip }[r.type] || (() => {}))(id); break; }
   case 'claim': ACCOUNT.claim(id).then(() => { resolveMe(); logAct('claimed', { id: 'home', type: 'home', title: pName(id) }); toast('Hi ' + pName(id) + '! Your changes are now credited to you.'); render(); }, e => toast(e.message)); break;
@@ -81,10 +123,10 @@ function act(a, el) {
   case 'move-back': VESTA_MOVE.back(); break;
   case 'move-cancel': VESTA_MOVE.cancel(); break;
   /* capture */
-  case 'cap-kind': { U.cap.kind = id; const inp = el.closest('form').querySelector('input'); capPreview(inp); inp.focus(); break; }
+  case 'cap-kind': { const inp = el.closest('form').querySelector('input'); inp.dataset.kind = id; capPreview(inp); inp.focus(); break; }
   /* calendar */
-  case 'cal-day': U.calDay = id; U.calMonth = id.slice(0, 8) + '01'; if (U.view !== 'calendar') { U.calMode = 'month'; go('calendar'); } else render(); break;
-  case 'cal-month': { const m = U.calMonth || (U.calDay || today()).slice(0, 8) + '01'; U.calMonth = addMonths(m, +id); render(); break; }
+  case 'cal-day': U.calDay = id; if (U.view !== 'calendar') { U.calMode = 'month'; go('calendar'); } else render(); break;
+  case 'cal-month': U.calDay = addMonths(U.calDay || today(), +id); render(); break;
   case 'cal-week': U.calDay = addDays(U.calDay || today(), +id); render(); break;
   case 'cal-mode': U.calMode = id; saveUi(); render(); break;
   case 'new-event': closeSheet(); sheetEvent(null, { date: id }); break;
@@ -92,16 +134,34 @@ function act(a, el) {
   case 'import-ics': closeSheet(); sheetImport(); break;
   case 'import-file-go': doImportFile(); break;
   /* tasks */
-  case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
+  case 'new-task': closeSheet(); sheetTask(null, { due: U.view === 'today' ? id : '', project: ['projects', 'trips'].includes(U.view) && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
-  case 'task-snooze': { const k = R.get(id); if (k) { const d = addDays(today(), +el.dataset.n); patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); } break; }
-  case 'task-proj': U.taskProject = id; render(); break;
+  case 'task-snooze': { const k = R.get(id); if (!k) break; const d = addDays(today(), +el.dataset.n);
+   // a waiting task is late by its own due date, so that is the date these buttons move, with the
+   // follow-up too when that has also passed
+   if (waitLate(k)) { const both = k.due && k.due < today(); patch(id, both ? { waitDue: d, due: d } : { waitDue: d }, 'snoozed', (both ? '' : 'due date ') + 'to ' + shortDate(d)); toast((both ? 'Moved to ' : 'Due date moved to ') + dayLabel(d), () => patch(id, { waitDue: k.waitDue, due: k.due }, 'snoozed')); break; }
+   patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); break; }
+  case 'wait-stop': { stopWaiting(id); const box = $('wait-box'), k = R.get(id); if (box && k && U.sheet && U.sheet.id === id) { box.outerHTML = waitField(k); const f = $('wait-box'); if (f && f.querySelector('summary')) f.querySelector('summary').focus(); } break; }
   /* lists */
   case 'open-list': U.listId = id; saveUi(); closeSheet(); if (U.view !== 'lists') go('lists'); else render(); break;
+  case 'new-shopping': closeSheet(); sheetList(null, true); break;
+  case 'shop-here': shopWeek(startOfWeek(today()), R.get(id)); break;
   case 'new-list': closeSheet(); sheetList(null); break;
   case 'list-menu': sheetList(id); break;
   case 'quick-item': closeSheet(); sheetItem(null, U.listId); break;
-  case 'item-tick': { const r = R.get(id); if (!r) break; patch(id, { done: !r.done, doneBy: !r.done ? me() : '' }, r.done ? 'reopened' : 'got'); if (!r.done) { const l = R.get(r.list); if (l) { const rec = [r.title, ...(l.recent || []).filter(t => t.toLowerCase() !== r.title.toLowerCase())].slice(0, 24); patch(l.id, { recent: rec }, false); } } break; }
+  case 'pack-tick':
+  case 'item-tick': {
+   const r = R.get(id);
+   if (!r) break;
+   patch(id, { done: !r.done, doneBy: !r.done ? me() : '' }, r.done ? 'reopened' : r.type === 'item' ? 'got' : 'done');
+   const l = r.type === 'item' && R.get(r.list);
+   if (l && !r.done) {
+    const recent = [r.title, ...(l.recent || []).filter(t => t.toLowerCase() !== r.title.toLowerCase())].slice(0, 24);
+    patch(l.id, { recent }, false);
+   }
+   if (U.view === 'tasks' && !r.done) toast('Done: ' + r.title, () => patch(id, { done: false, doneBy: '' }, 'reopened'));
+   break;
+  }
   case 'item-del': { const r = del(id); if (r) toast('Removed ' + r.title, () => put(r, 'restored')); break; }
   case 'again': { const l = R.get(U.listId); if (l) put({ id: uid('it'), type: 'item', list: l.id, title: id, done: false, order: Date.now(), qty: '', section: guessSection(id) }, 'added'); break; }
   case 'clear-got': { const gone = itemsOf(id).filter(i => i.done); gone.forEach(i => del(i.id, true)); logAct('deleted', { id, type: 'list', title: (R.get(id) || {}).title }, `Cleared ${gone.length} items`); toast(`Cleared ${gone.length} ${gone.length === 1 ? 'item' : 'items'}`, () => gone.forEach(g => put(g, false))); break; }
@@ -109,6 +169,14 @@ function act(a, el) {
   /* house */
   case 'new-routine': closeSheet(); sheetRoutine(null); break;
   case 'routine-done': routineDone(id); if (el.dataset.close) closeSheet(); break;
+  case 'turn-skip': case 'turn-give': { routineTurn(id, a === 'turn-give' ? el.dataset.q : ''); const box = $('turn-now'), r = R.get(id); if (box && r) { box.outerHTML = turnNow(r); const b = $('turn-now').querySelector('button'); if (b) b.focus(); } break; }
+  case 'turns-on': case 'turn-in': case 'turn-move': drawTurns(a, el); break;
+  case 'new-chore': closeSheet(); sheetRoutine(null, { area: id || '', every: 1, unit: 'weeks' }); break;
+  case 'chore-min': U.choreMin = +id || 10; render(); break;
+  case 'chore-quick': U.choreQuick = !U.choreQuick; render(); break;
+  case 'chore-take': { const r = R.get(id); if (!r || !unassigned(r)) break; patch(id, { who: [me()] }, 'edited', 'Took it on'); toast(`${r.title} is yours`, () => patch(id, { who: r.who || [] }, 'edited', 'Gave it back')); break; }
+  case 'points-on': { const h = JSON.parse(JSON.stringify(HOME)), on = id === '1'; h.points = { ...(h.points || {}), on }; saveHome(h, 'edited'); toast(on ? 'Points are on. Finish things to fill this week’s meter.' : 'Points are off. Nothing is shown, and what was earned is kept.'); break; }
+  case 'points-target': { const h = JSON.parse(JSON.stringify(HOME)), ts = { ...((h.points || {}).targets || {}) }; ts[id] = Math.max(1, Math.min(200, targetFor(id) + (+el.dataset.q || 0))); h.points = { ...(h.points || {}), targets: Object.fromEntries(Object.entries(ts).sort().slice(-52)) }; saveHome(h); break; }
   case 'routine-snooze': { const r = R.get(id); if (r) { const d = addDays(today(), 7); patch(id, { next: d }, 'snoozed', 'to ' + shortDate(d)); toast('Pushed to ' + shortDate(d), () => patch(id, { next: r.next }, 'snoozed')); } break; }
   case 'routines-suggest': { const t = today(); SUGGESTED_ROUTINES.forEach(([title, every, unit, area], i) => put({ id: uid('rt'), type: 'routine', title, every, unit, area, next: addDays(t, 1 + i * 3), who: [], notes: '', links: [] }, false)); logAct('added', { id: 'house', type: 'routine', title: SUGGESTED_ROUTINES.length + ' house jobs' }); toast('Added ' + SUGGESTED_ROUTINES.length + ' house jobs'); break; }
   case 'house-book': { const p = put({ id: uid('pg'), type: 'page', kind: 'housebook', title: 'House book', icon: 'home', pinned: true, body: HOUSE_BOOK, links: [] }, 'added'); go('pages', p.id); break; }
@@ -116,6 +184,10 @@ function act(a, el) {
   case 'new-bill': closeSheet(); sheetBill(null, id || ''); break;
   case 'bill-paid': billPaid(id); if (el.dataset.close) closeSheet(); break;
   /* projects */
+  case 'plan-filter': U.planFilter = id; if (U.view === 'trips') go('projects'); else render(); break;
+  case 'plan-panel': U.planPanel = id; render(); break;
+  case 'new-plan': openSheet(shead('New project') + `<button type="button" class="menu-row" data-act="new-project">${icon('folder', 20)}General project${icon('chevron',16)}</button>
+   <button type="button" class="menu-row" data-act="new-trip">${icon('plane',20)}Trip with itinerary and packing${icon('chevron',16)}</button>`); break;
   case 'new-project': closeSheet(); sheetProject(null); break;
   case 'projects-from-goals': { const gs = goals().filter(g => g.category === 'Home' && !g.cadence && !projects().some(p => (p.links || []).includes(g.id))); gs.forEach(g => put({ id: uid('pj'), type: 'project', title: g.title, status: g.status === 'Done' ? 'Done' : 'Planning', area: '', start: g.start || '', due: g.due || '', budget: 0, who: g.who || [], links: [g.id], expenses: [], quotes: [], photos: [], notes: g.notes || '' }, false)); logAct('added', { id: 'projects', type: 'project', title: gs.length + ' projects from Home goals' }); toast('Created ' + gs.length + ' projects'); break; }
   case 'quote-pick': { const p = R.get(id); if (!p) break; const qs = (p.quotes || []).map(q => ({ ...q, chosen: q.id === el.dataset.q ? !q.chosen : false })); const c = qs.find(q => q.chosen); patch(id, { quotes: qs }, 'edited', c ? 'Chose ' + c.who + ' ' + money(c.amt) : 'Unchose quote'); break; }
@@ -124,12 +196,33 @@ function act(a, el) {
   case 'photo-del': { const p = R.get(id); if (p) patch(id, { photos: (p.photos || []).filter(x => x !== el.dataset.q) }, 'edited', 'Removed a photo'); break; }
   case 'del-detail': { const r = del(id); const v = U.view; go(v); if (r) toast('Deleted ' + (r.title || ''), () => put(r, 'restored')); break; }
   /* goals */
-  case 'gview': U.gview = id; saveUi(); if (U.view !== 'goals') go('goals'); else render(); break;
+  case 'gview': U.habitView = 'habits'; U.gview = id; saveUi(); if (U.view !== 'goals') go('goals'); else render(); break;
   case 'tq': { const [y, q] = id.split('-').map(Number); U.tq = { y, q }; render(); break; }
   case 'sort': U.sort = [id, U.sort[0] === id ? -U.sort[1] : 1]; saveUi(); render(); break;
+  case 'new-habit': closeSheet(); sheetGoal(null, true); break;
   case 'new-goal': closeSheet(); sheetGoal(null); break;
-  case 'goal-done': { const g = R.get(id); if (!g) break; const was = { status: g.status, progress: g.progress }; const done = g.status !== 'Done'; patch(id, done ? { status: 'Done', progress: 100 } : { status: 'In progress', progress: Number(g.progress) === 100 ? 0 : g.progress }, done ? 'completed' : 'reopened'); toast(done ? 'Done: ' + g.title : 'Back in progress', () => patch(id, was, 'reopened')); break; }
-  case 'habit': { const g = R.get(id); if (!g) break; const k = periodKey(g.cadence, today()); const log = { ...(g.log || {}) }; const on = !log[k]; if (on) log[k] = me() || true; else delete log[k]; patch(id, { log, status: g.status === 'Planned' || g.status === 'Backlog' ? 'In progress' : g.status }, on ? 'checked in' : 'reopened'); break; }
+  case 'goal-done': { const g = R.get(id); if (!g) break; const was = { status: g.status, progress: g.progress }; const done = g.status !== 'Done'; patch(id, done ? { status: 'Done', progress: 100 } : { status: 'In progress', progress: Number(g.progress) === 100 ? 0 : g.progress }, done ? 'completed' : 'reopened'); const aw = goalMoved(g, g.status, done ? 'Done' : 'In progress'); toast(done ? 'Done: ' + g.title + pointsNote(aw) : 'Back in progress', () => { patch(id, was, 'reopened'); goalMoved(g, done ? 'Done' : 'In progress', was.status); }); break; }
+  case 'habit': {
+   const g = R.get(id);
+   if (!g) break;
+   const k = periodKey(g.cadence, today()), hk = periodKey(g.cadence, homeDay());
+   const log = { ...g.log }, on = !log[k];
+   if (on) log[k] = me() || true;
+   else delete log[k];
+   const status = ['Planned', 'Backlog'].includes(g.status) ? 'In progress' : g.status;
+   patch(id, { log, status }, on ? 'checked in' : 'reopened');
+   if (!on) { uncredit('habit', g, hk); break; }
+   const aw = credit('habit', g, hk);
+   toast('Checked in: ' + g.title + pointsNote(aw), () => {
+    const current = R.get(id);
+    if (!current || current.log?.[k] !== log[k]) return;
+    const updated = { ...current.log };
+    delete updated[k];
+    patch(id, { log: updated, status: current.status === status ? g.status : current.status }, 'reopened');
+    uncredit('habit', g, hk);
+   });
+   break;
+  }
   case 'goal-to-task': { const g = R.get(U.sheet && U.sheet.id); if (!g) break; closeSheet(); sheetTask(null, { title: '', links: [g.id] }); break; }
   /* meals */
   case 'meal-tab': U.mealTab = id; render(); break;
@@ -148,12 +241,17 @@ function act(a, el) {
   case 'new-trip': closeSheet(); sheetTrip(null); break;
   case 'trips-from-goals': { const gs = goals().filter(g => g.category === 'Travel' && !g.cadence && !trips().some(t => (t.links || []).includes(g.id))); gs.forEach(g => put({ id: uid('tr'), type: 'trip', title: g.title.replace(/^(.{1,40}?) trip: /i, '$1: '), start: '', end: '', where: '', who: g.who || [], links: [g.id], notes: g.notes || '' }, false)); logAct('added', { id: 'trips', type: 'trip', title: gs.length + ' trips from travel goals' }); toast('Created ' + gs.length + ' trips'); break; }
   case 'trip-plan': { const tr = R.get(id); closeSheet(); sheetEvent(null, { date: tr && tr.start || today(), links: [id] }); break; }
-  case 'pack-tick': { const p = R.get(id); if (p) patch(id, { done: !p.done, doneBy: !p.done ? me() : '' }, p.done ? 'reopened' : 'done'); break; }
   case 'pack-del': { const r = del(id); if (r) toast('Removed ' + r.title, () => put(r, 'restored')); break; }
   case 'pack-who': { const p = R.get(id); if (!p) break; const ids = HOME.people.map(x => x.id); const cur = whoList(p.who); const opts = [[], ...ids.map(x => [x])]; const i = opts.findIndex(o => o.length ? cur.length === 1 && cur[0] === o[0] : isEveryone(p.who)); patch(id, { who: opts[(i + 1) % opts.length] }, false); break; }
   case 'pack-basics': { PACK_BASICS.forEach((t, i) => put({ id: uid('pk'), type: 'pack', trip: id, title: t, done: false, who: [], order: Date.now() + i }, false)); logAct('added', R.get(id), 'Packing basics'); break; }
   /* pages */
-  case 'new-page': { closeSheet(); const fo = U.pfolder && U.pfolder !== 'all' && U.pfolder !== 'none' && folders().some(f => f.id === U.pfolder) ? U.pfolder : ''; const p = put({ id: uid('pg'), type: 'page', title: '', body: '', icon: 'page', folder: fo, createdAt: Date.now(), links: [] }, 'added'); go('pages', p.id); setTimeout(() => { const t = $('ptitle'); if (t) t.focus(); }, 50); break; }
+  case 'context-note': if (R.has(id)) sheetContextNote(R.get(id)); break;
+  case 'new-page': {
+   closeSheet();
+   if (U.pfolder === 'attached') U.pfolder = 'all';
+   U.ptag = U.pq = '';
+   saveUi();
+   const fo = U.pfolder && U.pfolder !== 'all' && U.pfolder !== 'none' && folders().some(f => f.id === U.pfolder) ? U.pfolder : ''; const p = put({ id: uid('pg'), type: 'page', title: '', body: '', icon: 'page', folder: fo, createdAt: Date.now(), links: [] }, 'added'); go('pages', p.id); setTimeout(() => { const t = $('ptitle'); if (t) t.focus(); }, 50); break; }
   case 'pfolder': U.pfolder = id; U.ptag = null; saveUi(); render(); break;
   case 'ptag': U.ptag = U.ptag === id ? null : id; render(); break;
   case 'ptag-open': U.ptag = id; U.pfolder = 'all'; U.pq = ''; go('pages'); break;
@@ -175,7 +273,7 @@ function act(a, el) {
   case 'del-list': { const s = U.sheet; const l = R.get(s.id); if (!l) break; const its = itemsOf(l.id); its.forEach(i => del(i.id, true)); del(l.id); closeSheet(); U.listId = null; toast('Deleted ' + l.title, () => { put(l, 'restored'); its.forEach(i => put(i, false)); }); break; }
   /* reset */
   case 'reset-step': U.resetStep = Math.max(0, Math.min(RESET_STEPS.length - 1, (U.resetStep || 0) + +id)); render(true); window.scrollTo(0, 0); break;
-  case 'reset-done': { const h = JSON.parse(JSON.stringify(HOME)); h.lastReset = today(); saveHome(h, 'done'); U.resetStep = RESET_STEPS.length - 1; render(true); break; }
+  case 'reset-done': { const h = JSON.parse(JSON.stringify(HOME)); h.lastReset = today(); saveHome(h, 'done'); const aw = credit('reset', { id: 'home', title: 'Sunday reset' }, thisWeek()); if (aw) toast('Weekly review done' + pointsNote(aw)); U.resetStep = RESET_STEPS.length - 1; render(true); break; }
   /* activity */
   case 'act-who': U.actWho = id; render(); break;
   case 'theme': setTheme(id); render(); break;
@@ -194,19 +292,31 @@ document.addEventListener('click', e => {
  const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'FORM') return;
  e.preventDefault(); act(el.dataset.act, el);
 });
-$('fab').onclick = sheetQuick;
+document.addEventListener('keydown', e => {
+ if (e.defaultPrevented || !e.key || e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+ if (e.target.isContentEditable || e.target.closest('input,textarea,select') || $('sheet').classList.contains('on') || $('picker').classList.contains('on')) return;
+ e.preventDefault(); openSearch();
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('picker').classList.contains('on')) closePicker(); else if ($('sheet').classList.contains('on')) closeSheet(); } });
 document.addEventListener('input', e => {
  if (e.target && e.target.dataset && e.target.dataset.input === 'import-file') { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) file.text().then(t => sheetImportFile(file.name, t)).catch(() => toast('Couldn’t read that file.')); return; }
  const t = e.target;
- if (t.id && t.id.startsWith('cap-')) { if (!t.value.trim()) U.cap.kind = null; capPreview(t); }
+ if (t.id && t.id.startsWith('cap-')) capPreview(t);
  else if (t.id === 'pickq') drawPicker();
  else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; render(); }
  else if (t.dataset && t.dataset.input === 'pfolder-move') { const fo = t.value; const p = R.get(t.dataset.id); if (p && (p.folder || '') !== fo) { patch(p.id, { folder: fo }, false); toast(fo ? 'Moved to ' + ((HOME.folders || []).find(x => x.id === fo) || {}).name : 'Moved to Notes'); } }
  else if (t.name === 'progress' && $('pout')) $('pout').textContent = t.value + '%';
+ else if ((t.name === 'due' || t.name === 'waitUntil' || t.name === 'waitOn') && $('wait-warn') && t.form) { const f = t.form, w = f.waitOn && f.waitOn.value.trim() ? waitWarn(f.due.value, f.waitUntil.value) : ''; $('wait-warn').textContent = w; $('wait-warn').hidden = !w; }
 });
 document.addEventListener('change', async e => {
  const t = e.target;
+ if (t.dataset.change === 'shopping-list') { U.shoppingId = t.value; saveUi(); render(); return; }
+ if (t.dataset.change === 'goal-layout') {
+  if (U.gview === 'habits') U.habitView = t.value;
+  else U.gview = t.value;
+  saveUi(); render(); return;
+ }
+ if (t.dataset.change === 'task-proj') { U.workKind = t.value.startsWith('type:') ? t.value.slice(5) : ''; U.taskProject = U.workKind ? '' : t.value; render(); return; }
  if (t.dataset.change === 'proj-status') { patch(t.dataset.id, { status: t.value }, 'moved', 'to ' + t.value); return; }
  if (t.dataset.change === 'meal-recipe') { const r = R.get(t.value); const f = t.form; if (r) { f.title.value = r.title; f.ingredients.value = r.ingredients || ''; } return; }
  if (t.dataset.ics) {
@@ -236,20 +346,39 @@ document.addEventListener('submit', e => {
   case 'expense': { const p = R.get(f.dataset.id); if (!p || !v('label')) return; patch(p.id, { expenses: [...(p.expenses || []), { id: uid('x'), label: v('label'), amt: parseMoney(v('amt')), date: today(), by: me() }] }, 'edited', 'Spent ' + money(parseMoney(v('amt'))) + ' on ' + v('label')); return; }
   case 'pack': { const t = v('t'); if (!t) return; put({ id: uid('pk'), type: 'pack', trip: f.dataset.id, title: t, done: false, who: [], order: Date.now() }, false); $('packin').value = ''; $('packin').focus(); return; }
   case 'folder': { const name = v('name').slice(0, 40); if (!name) return; const h = JSON.parse(JSON.stringify(HOME)); h.folders = h.folders || []; const ex = f.dataset.id && h.folders.find(x => x.id === f.dataset.id); if (ex) ex.name = name; else { const nf = { id: uid('fd'), name }; h.folders.push(nf); U.pfolder = nf.id; U.ptag = null; saveUi(); } saveHome(h, 'edited'); closeSheet(); toast(ex ? 'Renamed' : 'Folder added'); return; }
+  case 'context-note': {
+   const r = R.get(s.id);
+   if (!r) { toast('The item was deleted.'); return; }
+   const notes = readNotes();
+   if (notes !== r.notes) patch(r.id, { notes }, 'edited');
+   closeSheet();
+   if (e.submitter?.name === 'source') openRec(r.id);
+   else toast('Note saved');
+   return;
+  }
   case 'page-title': { patch(f.dataset.id, { title: v('title') || 'Untitled' }, 'edited'); f.querySelector('input').blur(); return; }
   case 'event': { if (!v('title') || !v('date')) return; const st = v('start'), en = v('end'); if (st && en && en < st) { const er = $('ferr'); er.hidden = false; er.textContent = 'The end time is before the start time.'; return; } put({ ...base('ev', { type: 'event' }), title: v('title'), date: v('date'), start: st, end: en, who: readWho(f), repeat: v('repeat'), alert: v('alert'), where: v('where'), notes: readNotes(), links: readLinks(f) }); U.calDay = v('date'); closeSheet(); toast(s.id ? 'Saved' : 'Added to ' + dayLabel(v('date'))); return; }
   case 'task': { if (!v('title')) return; const b = base('tk', { type: 'task' }), [every, unit] = v('repeat') === 'other' ? [Math.min(99, Math.max(1, Math.round(+v('every')) || 1)), v('unit')] : v('repeat') ? [+v('repeat').split(' ')[0], v('repeat').split(' ')[1]] : [0, ''];
-   const due = v('due') || (v('time') || every ? today() : ''), same = b.from && b.due === due && +b.every === every && b.unit === unit;
-   put({ done: false, ...b, ...(every && b.done ? { done: false, doneAt: 0, doneBy: '' } : {}), every, unit, from: !every ? '' : same ? b.from : due, title: v('title'), due, time: v('time'), who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Task added'); return; }
-  case 'goal': { if (!v('title')) return; const b = base('g', { type: 'goal', log: {} }); let st = v('start'), du = v('due'); if (st && du && st > du) [st, du] = [du, st]; const status = v('status'); const prog = f.progress ? +f.progress.value : b.progress || 0; U.lastArea = v('category'); put({ ...b, title: v('title'), category: v('category'), status, who: readWho(f), cadence: v('cadence'), priority: v('priority'), start: st, due: du, target: v('target'), notes: readNotes(), links: readLinks(f), progress: status === 'Done' ? 100 : prog }, s.id && b.status !== status && status === 'Done' ? 'completed' : undefined); closeSheet(); toast(s.id ? 'Saved' : 'Goal added'); return; }
+   const due = v('due') || (v('time') || every ? today() : ''), same = b.from && (b.waitOn ? b.waitDue : b.due) === due && +b.every === every && b.unit === unit;
+   const wait = waitSaved({ due, time: v('time'), waitOn: v('waitOn'), until: v('waitUntil') }), started = wait.waitOn && wait.waitOn !== b.waitOn;
+   put({ done: false, ...b, ...(every && b.done ? { done: false, doneAt: 0, doneBy: '' } : {}), every, unit, from: !every ? '' : same ? b.from : due, title: v('title'), ...wait, who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) },
+    started ? 'waiting on ' + wait.waitOn + ' for' : b.waitOn && !wait.waitOn ? 'edited' : undefined, started ? 'Follow up ' + shortDate(wait.due) : b.waitOn && !wait.waitOn ? 'Stopped waiting on ' + b.waitOn : undefined);
+   closeSheet(); toast(started ? `Waiting on ${wait.waitOn}. Back in your tasks ${dayLabel(wait.due)}` : s.id ? 'Saved' : 'Task added'); return; }
+  case 'goal': { if (!v('title')) return; const b = base('g', { type: 'goal', log: {} }); let st = v('start'), du = v('due'); if (st && du && st > du) [st, du] = [du, st]; const status = v('status'); const prog = f.progress ? +f.progress.value : b.progress || 0; U.lastArea = v('category');
+   if (U.view === 'goals' && !!v('cadence') !== (U.gview === 'habits')) { U.gview = v('cadence') ? 'habits' : 'areas'; U.habitView = 'habits'; saveUi(); }
+   put({ ...b, title: v('title'), category: v('category'), status, who: readWho(f), cadence: v('cadence'), priority: v('priority'), start: st, due: du, target: v('target'), notes: readNotes(), links: readLinks(f), progress: status === 'Done' ? 100 : prog }, s.id && b.status !== status && status === 'Done' ? 'completed' : undefined); const aw = s.id ? goalMoved(b, b.status, status) : null; closeSheet(); toast((s.id ? 'Saved' : v('cadence') ? 'Habit added' : 'Goal added') + pointsNote(aw)); return; }
   case 'meal': { if (!v('title')) return; const b = base('meal', { type: 'meal' }); const ing = f.ingredients.value; put({ ...b, title: v('title'), date: v('date'), cook: v('cook'), ingredients: ing, recipe: f.recipe ? f.recipe.value : (b.recipe || ''), shopped: b.ingredients === ing ? !!b.shopped : false }, s.id ? 'edited' : 'planned'); closeSheet(); return; }
   case 'recipe': { if (!v('title')) return; put({ ...base('rc', { type: 'recipe' }), title: v('title'), ingredients: f.ingredients.value, steps: readNotes(), tags: v('tags') }); closeSheet(); return; }
   case 'item': { if (!v('title')) return; put({ ...base('it', { type: 'item', done: false, order: Date.now() }), title: v('title'), qty: v('qty'), list: v('list'), section: v('section') || guessSection(v('title')) }); U.listId = v('list'); closeSheet(); if (!s.id) toast('Added to ' + (R.get(v('list')) || {}).title); return; }
-  case 'list': { if (!v('title')) return; const b = base('ls', { type: 'list', order: Date.now() }); put({ ...b, title: v('title'), kind: v('kind') }); U.listId = b.id; closeSheet(); if (U.view !== 'lists') go('lists'); return; }
-  case 'routine': { if (!v('title')) return; put({ ...base('rt', { type: 'routine' }), title: v('title'), every: Math.max(1, +v('every') || 1), unit: v('unit'), next: v('next'), area: v('area'), who: readWho(f), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'House job added'); return; }
+  case 'list': { if (!v('title')) return; const b = base('ls', { type: 'list', order: Date.now() }); U.listId = b.id;
+   if (s.shopping && v('kind') === 'grocery') U.shoppingId = b.id;
+   saveUi(); put({ ...b, title: v('title'), kind: v('kind') }); closeSheet();
+   if (U.view !== 'lists' && !(s.shopping && ['meals', 'reset'].includes(U.view) && v('kind') === 'grocery')) go('lists'); return; }
+  case 'routine': { if (!v('title')) return; const b = base('rt', { type: 'routine' }), turns = v('turnson') ? v('turns').split(',').filter(id => person(id)) : [];
+   put({ ...b, title: v('title'), every: Math.max(1, +v('every') || 1), unit: v('unit'), next: v('next'), area: v('area'), effort: EFFORT[v('effort')] ? v('effort') : '', ...turnsSaved(b, turns, readWho(f)), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : v('area') ? 'Added to ' + v('area') : 'House job added'); return; }
   case 'bill': { if (!v('title')) return; const b = base('bl', { type: 'bill' }); put({ ...b, title: v('title'), amount: parseMoney(v('amount')), due: v('due'), repeat: v('repeat'), autopay: v('autopay') === '1', paidFor: b.paidFor && b.due === v('due'), who: readWho(f), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Bill added'); return; }
   case 'project': { if (!v('title')) return; const b = base('pj', { type: 'project', expenses: [], quotes: [], photos: [], notes: '', links: readLinks(f) }); const r = put({ ...b, title: v('title'), status: v('status'), area: v('area'), start: v('start'), due: v('due'), budget: parseMoney(v('budget')), who: readWho(f) }); closeSheet(); if (!s.id) go('projects', r.id); return; }
-  case 'trip': { if (!v('title')) return; let st = v('start'), en = v('end'); if (st && en && en < st) [st, en] = [en, st]; const b = base('tr', { type: 'trip', links: [], notes: '' }); const r = put({ ...b, title: v('title'), start: st, end: en || st, where: v('where'), who: readWho(f) }); closeSheet(); if (!s.id) go('trips', r.id); return; }
+  case 'trip': { if (!v('title')) return; let st = v('start'), en = v('end'); if (st && en && en < st) [st, en] = [en, st]; const b = base('tr', { type: 'trip', links: [], notes: '' }); const r = put({ ...b, title: v('title'), start: st, end: en || st, budget: parseMoney(v('budget')), where: v('where'), who: readWho(f) }); closeSheet(); if (!s.id) go('trips', r.id); return; }
   case 'import': { const p = U.imp; if (!p) return; const who = readWho(f), src = v('source') || 'Imported'; let n = 0; for (const x of p.events) { const id = 'ics_' + hash((x.uid || x.title + x.date) + '|' + src); const prev = R.get(id); put({ ...(prev || {}), id, type: 'event', title: x.title, date: x.date, start: x.start || '', end: x.end || '', repeat: x.repeat || '', until: x.until || '', where: x.where || '', who: prev ? prev.who : who, notes: prev ? prev.notes : '', links: prev ? prev.links : [], source: src }, false); n++; } logAct('imported', { id: 'cal', type: 'event', title: src }, n + ' events'); closeSheet(); toast('Imported ' + n + ' events from ' + src); return; }
   case 'export': { const o = { tasks: f.tasks.checked, bills: f.bills.checked, routines: f.routines.checked, goals: f.goals.checked, habits: f.habits.checked, daily: f.daily.checked, ev: v('ev') }; const h = JSON.parse(JSON.stringify(HOME)); h.exportOpts = o; if (JSON.stringify(HOME.exportOpts) !== JSON.stringify(o)) saveHome(h); saveFile('vesta-home.ics', buildIcs(o), 'text/calendar'); return; }
   case 'family': { const h = JSON.parse(JSON.stringify(HOME)); h.name = v('home') || 'Our home'; h.people.forEach((p, i) => { const n = v('n' + i); if (n) p.name = n; }); saveHome(h, 'edited'); toast('Saved'); return; }
@@ -259,7 +388,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('[data-drag]'); if (c) { e.dataTransfer.setData('text/plain', c.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
 document.addEventListener('dragover', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (col) { e.preventDefault(); document.querySelectorAll('.bcol.hot').forEach(x => x !== col && x.classList.remove('hot')); col.classList.add('hot'); } });
 document.addEventListener('dragleave', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('hot'); });
-document.addEventListener('drop', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (!col) return; e.preventDefault(); col.classList.remove('hot'); const id = e.dataTransfer.getData('text/plain'); const g = R.get(id); if (g && g.status !== col.dataset.drop) { const was = g.status; patch(id, { status: col.dataset.drop, progress: col.dataset.drop === 'Done' ? 100 : g.progress }, col.dataset.drop === 'Done' ? 'completed' : 'moved', 'to ' + col.dataset.drop); toast(`Moved to ${col.dataset.drop}`, () => patch(id, { status: was }, 'moved')); } });
+document.addEventListener('drop', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if (!col) return; e.preventDefault(); col.classList.remove('hot'); const id = e.dataTransfer.getData('text/plain'); const g = R.get(id); if (g && g.status !== col.dataset.drop) { const was = g.status, now = col.dataset.drop; patch(id, { status: now, progress: now === 'Done' ? 100 : g.progress }, now === 'Done' ? 'completed' : 'moved', 'to ' + now); const aw = goalMoved(g, was, now); toast(`Moved to ${now}${pointsNote(aw)}`, () => { patch(id, { status: was }, 'moved'); goalMoved(g, now, was); }); } });
 $('toast-undo').onclick = () => { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('show'); };
 
 route();

@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "ticket": {
+    "source": "github",
+    "ref": "gh:55",
+    "id": "55",
+    "title": "Retry incomplete nightly backups until required photos are verified",
+    "url": "https://github.com/bxker/vesta/issues/55",
+    "pr": null
+  },
+  "slug": "055-backup-photo-retry",
+  "branch": "055-backup-photo-retry",
+  "base": "main",
+  "worktree": "/workspace/scratch/deep/.brainrc-worktrees/vesta/055-backup-photo-retry",
+  "size": "small",
+  "mode": "inline",
+  "delivery": "normal",
+  "stage": "deliver",
+  "gates": {
+    "spec": "approved",
+    "plan": "skipped",
+    "deliver": "pending"
+  },
+  "domains": [
+    "brainrc-go-service"
+  ],
+  "targets": {},
+  "risk": {
+    "level": "medium",
+    "reasons": [
+      {
+        "level": "medium",
+        "class": "code",
+        "why": "code outside the other classes",
+        "paths": [
+          "internal/backup/backup.go",
+          "specs/055-backup-photo-retry/log.md",
+          "specs/055-backup-photo-retry/measure-ticket.md",
+          "specs/055-backup-photo-retry/plan.md",
+          "specs/055-backup-photo-retry/pr-body.md",
+          "specs/055-backup-photo-retry/spec.md",
+          "specs/055-backup-photo-retry/state.json",
+          "specs/055-backup-photo-retry/ticket-comment.md",
+          "specs/055-backup-photo-retry/ticket.md",
+          "specs/055-backup-photo-retry/verify.md",
+          "specs/living/backups.md"
+        ]
+      },
+      {
+        "level": "medium",
+        "class": "test-code",
+        "why": "adds or changes test code, which a person reads (low is test data)",
+        "paths": [
+          "internal/backup/backup_test.go"
+        ]
+      },
+      {
+        "level": "medium",
+        "class": "doc-code",
+        "why": "changes docs beyond plain prose: code, commands, config, links or HTML that people copy",
+        "paths": [
+          "README.md"
+        ]
+      },
+      {
+        "level": "medium",
+        "class": "large",
+        "why": "425 changed lines in 13 files (low stops at 400 lines and 25 files)",
+        "paths": []
+      },
+      {
+        "level": "low",
+        "class": "docs",
+        "why": "documentation",
+        "paths": [
+          "README.md"
+        ]
+      },
+      {
+        "level": "low",
+        "class": "tests",
+        "why": "tests and evals",
+        "paths": [
+          "internal/backup/backup_test.go"
+        ]
+      }
+    ],
+    "files": 13,
+    "source": "diff"
+  },
+  "commands": {
+    "test": "make test",
+    "lint": "make lint",
+    "build": "go build ./...",
+    "validate": [
+      "go vet ./...",
+      "go mod tidy -diff",
+      "gofmt -l ."
+    ],
+    "plan": null,
+    "baseline_failures": []
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Publish only after copying photos",
+      "agent": "brainrc-implementer",
+      "files": [
+        "internal/backup/backup.go",
+        "internal/backup/backup_test.go"
+      ],
+      "criteria": [
+        "AC1",
+        "AC2",
+        "AC3"
+      ],
+      "review": "batch",
+      "status": "done",
+      "attempts": 0,
+      "red": "assertion",
+      "commit": "a4c9cfecf65d323a1455f2386a1b2120d0055e5e"
+    }
+  ],
+  "blocked": null,
+  "budget": {
+    "minutes": 240,
+    "source": "default"
+  },
+  "metrics": {
+    "started_at": "2026-12-25T22:33:15Z",
+    "stage_started_at": {
+      "intake": "2026-12-25T22:33:15Z",
+      "spec": "2026-12-25T22:34:29Z",
+      "implement": "2026-12-25T22:36:28Z",
+      "verify": "2026-12-25T22:37:35Z",
+      "document": "2026-12-25T22:39:26Z",
+      "deliver": "2026-12-25T22:39:42Z"
+    },
+    "gates": {
+      "spec": {
+        "presented_at": "2026-12-25T22:34:54Z",
+        "approved_at": "2026-12-25T22:36:28Z"
+      },
+      "deliver": {
+        "presented_at": "2026-12-25T22:39:48Z"
+      }
+    },
+    "gate_rework": {
+      "spec": 0,
+      "plan": 0,
+      "deliver": 0
+    },
+    "reviews": {
+      "total": 1,
+      "first_pass": 1
+    },
+    "retries": 0,
+    "interventions": 0
+  },
+  "living": [
+    "backups"
+  ]
+}
