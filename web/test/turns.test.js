@@ -108,3 +108,19 @@ test('the card and the sheet say whose turn it is and who is next, and nothing m
   assert.equal(text(ui.turnsBox(true, ['ben', 'ana'], ['ben'])), 'How it’s shared The same each time Take turns Ben 1 in the order ‹ › Taking part Ana 2 in the order ‹ › Taking part Cy Not taking part Add');
   assert.match(text(ui.turnsBox(true, ['ben'], ['ben'])), /Choose at least two people/);
 });
+
+test('ticking a job off passes the turn, and undo puts it back', () => {
+  const ui = require('./load')(['core.js', 'editor.js', 'views1.js', 'sheets.js', 'actions.js'], ['routineDone', 'routineTurn'], 'function render() {}');
+  ui.setHome(people(['ana', 'ben', 'cy'])); ui.setMe('cy');
+  const r = job({ turns: ['ana', 'ben'], who: ['cy'], turnOf: 'ana' });
+  ui.R.set(r.id, r);
+  ui.routineDone(r.id);
+  const done = ui.R.get(r.id);
+  assert.deepEqual(plain([done.who, done.turnOf, done.history]), [['ben'], '', [{ d: done.lastDone, by: 'cy' }]]);
+  ui.undo();
+  assert.deepEqual(plain([ui.R.get(r.id).who, ui.R.get(r.id).turnOf]), [['cy'], 'ana']);
+  ui.routineTurn(r.id);
+  assert.deepEqual(plain(ui.R.get(r.id).who), ['ben']);
+  ui.routineTurn(r.id, 'cy');
+  assert.deepEqual(plain([ui.R.get(r.id).who, ui.R.get(r.id).turnOf]), [['cy'], 'ben']);
+});
