@@ -36,10 +36,17 @@ function finishTask(id) {
  toast('Done: ' + k.title, () => patch(id, { done: false, doneAt: 0, doneBy: '' }, 'reopened'));
 }
 function routineDone(id) {
- const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history };
- const next = stepDate(today(), +r.every || 1, r.unit || 'months');
- patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12) }, 'done', 'Next ' + shortDate(next));
- toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}`, () => patch(id, prev, 'reopened'));
+ const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
+ const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? (turnYou(turn.who[0]) ? '. You’re next' : '. ' + pName(turn.who[0]) + ' is next') : '';
+ patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + ' is next' : ''));
+ toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}${by}`, () => patch(id, prev, 'reopened'));
+}
+// Skip passes the turn on without doing the job; a swap trades this turn for the other person's next.
+function routineTurn(id, to) {
+ const r = R.get(id); if (!takesTurns(r || {})) return; const prev = { who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
+ const ch = to ? turnGive(r, to) : turnSkip(r); if (!ch.who) return;
+ patch(id, ch, 'edited', to ? 'Swapped the turn with ' + pName(to) : 'Skipped ' + pName(turnHolder(r)) + '’s turn');
+ toast(to ? `${pName(ch.who[0])} has this turn now` : `${turnName(ch.who[0])} turn now`, () => patch(id, prev, 'edited', 'Undid the turn change'));
 }
 function billPaid(id) {
  const b = R.get(id); if (!b) return; const prev = { due: b.due, paidFor: b.paidFor, history: b.history };
@@ -106,6 +113,8 @@ function act(a, el) {
   /* house */
   case 'new-routine': closeSheet(); sheetRoutine(null); break;
   case 'routine-done': routineDone(id); if (el.dataset.close) closeSheet(); break;
+  case 'turn-skip': case 'turn-give': { routineTurn(id, a === 'turn-give' ? el.dataset.q : ''); const box = $('turn-now'), r = R.get(id); if (box && r) { box.outerHTML = turnNow(r); const b = $('turn-now').querySelector('button'); if (b) b.focus(); } break; }
+  case 'turns-on': case 'turn-in': case 'turn-move': drawTurns(a, el); break;
   case 'routine-snooze': { const r = R.get(id); if (r) { const d = addDays(today(), 7); patch(id, { next: d }, 'snoozed', 'to ' + shortDate(d)); toast('Pushed to ' + shortDate(d), () => patch(id, { next: r.next }, 'snoozed')); } break; }
   case 'routines-suggest': { const t = today(); SUGGESTED_ROUTINES.forEach(([title, every, unit, area], i) => put({ id: uid('rt'), type: 'routine', title, every, unit, area, next: addDays(t, 1 + i * 3), who: [], notes: '', links: [] }, false)); logAct('added', { id: 'house', type: 'routine', title: SUGGESTED_ROUTINES.length + ' house jobs' }); toast('Added ' + SUGGESTED_ROUTINES.length + ' house jobs'); break; }
   case 'house-book': { const p = put({ id: uid('pg'), type: 'page', kind: 'housebook', title: 'House book', icon: 'home', pinned: true, body: HOUSE_BOOK, links: [] }, 'added'); go('pages', p.id); break; }
@@ -243,7 +252,8 @@ document.addEventListener('submit', e => {
   case 'recipe': { if (!v('title')) return; put({ ...base('rc', { type: 'recipe' }), title: v('title'), ingredients: f.ingredients.value, steps: readNotes(), tags: v('tags') }); closeSheet(); return; }
   case 'item': { if (!v('title')) return; put({ ...base('it', { type: 'item', done: false, order: Date.now() }), title: v('title'), qty: v('qty'), list: v('list'), section: v('section') || guessSection(v('title')) }); U.listId = v('list'); closeSheet(); if (!s.id) toast('Added to ' + (R.get(v('list')) || {}).title); return; }
   case 'list': { if (!v('title')) return; const b = base('ls', { type: 'list', order: Date.now() }); put({ ...b, title: v('title'), kind: v('kind') }); U.listId = b.id; closeSheet(); if (U.view !== 'lists') go('lists'); return; }
-  case 'routine': { if (!v('title')) return; put({ ...base('rt', { type: 'routine' }), title: v('title'), every: Math.max(1, +v('every') || 1), unit: v('unit'), next: v('next'), area: v('area'), who: readWho(f), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'House job added'); return; }
+  case 'routine': { if (!v('title')) return; const b = base('rt', { type: 'routine' }), turns = v('turnson') ? v('turns').split(',').filter(id => person(id)) : [];
+   put({ ...b, title: v('title'), every: Math.max(1, +v('every') || 1), unit: v('unit'), next: v('next'), area: v('area'), ...turnsSaved(b, turns, readWho(f)), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'House job added'); return; }
   case 'bill': { if (!v('title')) return; const b = base('bl', { type: 'bill' }); put({ ...b, title: v('title'), amount: parseMoney(v('amount')), due: v('due'), repeat: v('repeat'), autopay: v('autopay') === '1', paidFor: b.paidFor && b.due === v('due'), who: readWho(f), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Bill added'); return; }
   case 'project': { if (!v('title')) return; const b = base('pj', { type: 'project', expenses: [], quotes: [], photos: [], notes: '', links: readLinks(f) }); const r = put({ ...b, title: v('title'), status: v('status'), area: v('area'), start: v('start'), due: v('due'), budget: parseMoney(v('budget')), who: readWho(f) }); closeSheet(); if (!s.id) go('projects', r.id); return; }
   case 'trip': { if (!v('title')) return; let st = v('start'), en = v('end'); if (st && en && en < st) [st, en] = [en, st]; const b = base('tr', { type: 'trip', links: [], notes: '' }); const r = put({ ...b, title: v('title'), start: st, end: en || st, where: v('where'), who: readWho(f) }); closeSheet(); if (!s.id) go('trips', r.id); return; }

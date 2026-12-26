@@ -314,6 +314,10 @@ nav.dock .bub{position:absolute;top:-4px;right:6px;min-width:18px;height:18px;bo
 .rows li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);min-height:56px;padding:4px 0}
 .rows li .rb{flex:1}
 .rows li .rb small{display:block;font-size:13px;color:var(--ink2)}
+.round.sm{width:40px;height:40px;font-size:20px}
+.round:disabled{opacity:.35}
+.turns .mini[aria-pressed=true]{background:var(--pbg);color:var(--pon)}
+.turns .mini{background:var(--surf)}
 .rowform{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px;margin-top:10px}
 .rowform.three{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.2fr) auto}
 @media(max-width:560px){.rowform.three{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rowform.three .btn{grid-column:1/-1}}

@@ -111,11 +111,36 @@ function sheetRoutine(id, o = {}) {
 <label class="field"><span>Job</span><input type="text" name="title" value="${esc(r.title)}" maxlength="100" required placeholder="Replace HVAC filter"></label>
 <div class="two"><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" value="${esc(r.every)}" required></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], r.unit)}</label></div>
 <div class="two"><label class="field"><span>Next due</span><input type="date" name="next" value="${esc(r.next || '')}" required></label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(r.area || '')}" maxlength="40" placeholder="Kitchen, outside…"></label></div>
-${whoPick(r.who)}
+<div id="turns-box">${turnsBox(takesTurns(r), turnOrder(r), r.who)}</div>
+${id && takesTurns(r) ? turnNow(r) : ''}
 ${linkField(linksOf(r))}
 ${notesField(r.notes, 'Notes, sizes, how-to')}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? `<button type="button" class="btn" data-act="routine-done" data-id="${id}" data-close="1">Done today</button>` : ''}${delBtn(id)}</div>
 ${(r.history || []).length ? `<h2>History</h2><ul class="rows">${r.history.slice().reverse().map(h => `<li>${shape(h.by, 18)}<div class="rb">${esc(shortDate(h.d))}<small>${esc(pName(h.by))}</small></div></li>`).join('')}</ul>` : ''}</form>`);
+}
+// Who does a house job: the same people each time, or turns in an order. Kept in the form's
+// hidden fields, so changing it redraws only this box and leaves the rest of the form as typed.
+function turnsBox(on, order, who) {
+ const mode = `<div class="field"><span>How it’s shared</span><div class="seg" role="group" aria-label="How it’s shared" style="margin:0 0 10px"><button type="button" data-act="turns-on" data-id="0" aria-pressed="${!on}">The same each time</button><button type="button" data-act="turns-on" data-id="1" aria-pressed="${on}">Take turns</button></div>`;
+ if (!on) return mode + `</div>${whoPick(who)}<input type="hidden" name="turnson" value=""><input type="hidden" name="turns" value="${esc(order.join(','))}">`;
+ const rest = HOME.people.map(p => p.id).filter(id => !order.includes(id));
+ const row = (id, i) => { const inIt = i >= 0, n = pName(id); return `<li class="${pc(id)}">${shape(id, 20)}<div class="rb">${esc(n)}<small>${inIt ? (i + 1) + ' in the order' : 'Not taking part'}</small></div>${inIt ? `<button type="button" class="round sm" data-act="turn-move" data-id="${esc(id)}" data-q="-1" aria-label="Move ${esc(n)} earlier"${i === 0 ? ' disabled' : ''}>‹</button><button type="button" class="round sm" data-act="turn-move" data-id="${esc(id)}" data-q="1" aria-label="Move ${esc(n)} later"${i === order.length - 1 ? ' disabled' : ''}>›</button>` : ''}<button type="button" class="mini" data-act="turn-in" data-id="${esc(id)}" aria-pressed="${inIt}" aria-label="${esc(n)} takes part">${inIt ? 'Taking part' : 'Add'}</button></li>`; };
+ return mode + `<ul class="rows turns">${order.map(row).join('')}${rest.map(id => row(id, -1)).join('')}</ul>${order.length < 2 ? '<p class="note">Choose at least two people to take turns.</p>' : ''}</div><input type="hidden" name="who" value="${esc((Array.isArray(who) ? who : []).join(','))}"><input type="hidden" name="turnson" value="1"><input type="hidden" name="turns" value="${esc(order.join(','))}">`;
+}
+function drawTurns(a, el) {
+ const box = $('turns-box'), f = box && box.closest('form'); if (!f) return;
+ let on = f.turnson.value === '1', order = f.turns.value.split(',').filter(id => person(id)); const who = readWho(f), id = el.dataset.id;
+ if (a === 'turns-on') { on = id === '1'; if (on && !order.length) order = whoList(who).length > 1 && !isEveryone(who) ? whoList(who) : HOME.people.map(p => p.id); }
+ else if (a === 'turn-in') order = order.includes(id) ? order.filter(x => x !== id) : [...order, id];
+ else if (a === 'turn-move') order = moveIn(order, id, +el.dataset.q);
+ box.innerHTML = turnsBox(on, order, who);
+ const back = box.querySelector(`[data-act="${a}"][data-id="${CSS.escape(id)}"]${a === 'turn-move' ? `[data-q="${el.dataset.q}"]` : ''}:not([disabled])`) || box.querySelector(`[data-act="turn-in"][data-id="${CSS.escape(id)}"]`);
+ if (back) back.focus();
+}
+// Whose turn it is now, with skipping it and swapping it. These save at once.
+function turnNow(r) {
+ const doing = turnDoer(r), open = turnOpen(r), others = turnOrder(r).filter(id => id !== doing);
+ return `<div class="field" id="turn-now"><span>This turn</span><p class="note" style="margin:0">${esc(turnText(r))}</p><div class="minis"><button type="button" class="mini" data-act="turn-skip" data-id="${r.id}">Skip this turn</button></div><div class="minis" role="group" aria-label="Swap this turn: they do it now, and you do their next one">${others.map(id => `<button type="button" class="mini" data-act="turn-give" data-id="${r.id}" data-q="${esc(id)}">${open && id === open.a ? 'Swap back to ' : 'Swap with '}${esc(pName(id))}</button>`).join('')}</div></div>`;
 }
 function sheetBill(id, preset) {
  const b = id ? R.get(id) : { title: preset || '', amount: 0, due: '', repeat: 'monthly', autopay: false, who: [], notes: '', links: [] };

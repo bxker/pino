@@ -139,7 +139,7 @@ async function connect() {
  let db = null;
  try { db = await cu('db'); } catch (e) { db = null; }
  cu('assets').then(a => { ASSETS = a; });
- if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); render(); return; }
+ if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); repairTurns(); render(); return; }
  DB = db; mode = 'shared';
  loadTimer = setTimeout(() => { stale = true; render(); }, 10000);
  db.collection('items').onSnapshot(snap => {
@@ -149,12 +149,12 @@ async function connect() {
   }
   if (!snap.metadata.fromCache) { loaded = true; stale = false; clearTimeout(loadTimer); }
   else if (snap.size) loaded = true;
-  inferPeople(); resolveMe(); render();
+  inferPeople(); resolveMe(); repairTurns(); render();
  }, e => { clearTimeout(loadTimer); stale = true; loaded = true; if (e && e.code === 'revoked') mode = 'gone'; render(); });
  db.doc('home/settings').onSnapshot(s => {
   if (s.exists) { const d = s.data(); if (d && Array.isArray(d.people)) { HOME = JSON.parse(JSON.stringify(d)); homeSaved = true; if (typeof ACCOUNT !== 'undefined') ACCOUNT.named(HOME.name); } }
   if (!s.metadata.fromCache) homeLoaded = true;
-  inferPeople(); resolveMe(); render();
+  inferPeople(); resolveMe(); repairTurns(); render();
  }, () => { homeLoaded = true; });
  db.collection('log').where('day', '>=', addDays(today(), -60)).onSnapshot(snap => {
   for (const ch of snap.docChanges()) { if (ch.type === 'removed') LOGS.delete(ch.doc.id); else { const d = ch.doc.data(); const mine = LOGS.get(ch.doc.id); if (!mine || !ch.doc.metadata.hasPendingWrites) LOGS.set(ch.doc.id, { ...d, id: ch.doc.id }); } }
@@ -309,6 +309,98 @@ function taskNext(k) {
  while (stepDate(base, i * n, k.unit) <= after) i++;
  return stepDate(base, i * n, k.unit);
 }
+/* ================= house jobs that take turns ================= */
+// turns is the order people take a job in, and who is whoever does the turn now. turnOf is the
+// person whose turn it is while someone else does it. A swap is a trade: Ben does Ana's turn now,
+// and Ana does Ben's next one, so each keeps the same number of turns. trades holds the swaps still
+// to settle: { a, b } means a does b's next turn; open means it was made for the turn now, not done
+// yet, and debt is the payback that turn was, which a skip moves on rather than forgives.
+// People taken off the household drop out of the order and their trades here, wherever it is read.
+const turnOrder = r => [...new Set(Array.isArray(r && r.turns) ? r.turns : [])].filter(id => typeof id === 'string' && person(id));
+const takesTurns = r => turnOrder(r).length > 1;
+// The first one still in the order after id's place in the saved turns, for someone who has left.
+function turnPast(r, id) {
+ const raw = Array.isArray(r.turns) ? r.turns : [], o = turnOrder(r), i = raw.indexOf(id);
+ if (i < 0) return '';
+ for (let n = 1; n <= raw.length; n++) { const x = raw[(i + n) % raw.length]; if (o.includes(x)) return x; }
+ return '';
+}
+function turnHolder(r) {
+ const o = turnOrder(r); if (!o.length) return '';
+ if (r.turnOf) { if (o.includes(r.turnOf)) return r.turnOf; const p = turnPast(r, r.turnOf); if (p) return p; }
+ const raw = Array.isArray(r.who) ? r.who : [], w = raw.filter(id => o.includes(id));
+ return w[0] || (raw.length === 1 && turnPast(r, raw[0])) || o[0];
+}
+const turnAfter = (r, id) => { const o = turnOrder(r); return o.length ? o[(o.indexOf(id) + 1) % o.length] : ''; };
+function turnTrades(r) {
+ const o = turnOrder(r), ok = t => t && o.includes(t.a) && o.includes(t.b) && t.a !== t.b;
+ return (Array.isArray(r && r.trades) ? r.trades : []).filter(ok).map(t => t.open ? { a: t.a, b: t.b, open: true, ...(ok(t.debt) ? { debt: { a: t.debt.a, b: t.debt.b } } : {}) } : { a: t.a, b: t.b });
+}
+const turnOpen = r => turnTrades(r).find(t => t.open);
+function turnDoer(r) { const h = turnHolder(r), o = turnOrder(r), w = (Array.isArray(r.who) ? r.who : []).filter(id => person(id)); return w.length === 1 && (o.includes(w[0]) || r.turnOf) ? w[0] : h; }
+// Who does slot s's turn: s, unless someone owes s a turn from a swap.
+function turnTo(s, trades) {
+ const i = trades.findIndex(t => !t.open && t.b === s);
+ return i < 0 ? { who: [s], turnOf: '', trades } : { who: [trades[i].a], turnOf: s, trades: trades.filter((_, j) => j !== i) };
+}
+// The payback this turn is, if any: someone in the order doing another's turn with no swap open.
+function turnDebt(r) {
+ const open = turnOpen(r); if (open) return open.debt || null;
+ const h = turnHolder(r), d = turnDoer(r);
+ return d !== h && turnOrder(r).includes(d) ? { a: d, b: h } : null;
+}
+// Done: the swap made for this turn is now owed back. Skipped: nobody did it, so a swap made for it
+// is off, but a payback it was moves on to the owner's next turn.
+const turnDone = r => takesTurns(r) ? turnTo(turnAfter(r, turnHolder(r)), turnTrades(r).map(t => ({ a: t.a, b: t.b }))) : {};
+function turnSkip(r) {
+ if (!takesTurns(r)) return {};
+ const debt = turnDebt(r);
+ return turnTo(turnAfter(r, turnHolder(r)), [...turnTrades(r).filter(t => !t.open), ...(debt ? [debt] : [])]);
+}
+function turnGive(r, id) {
+ if (!takesTurns(r) || !turnOrder(r).includes(id)) return {};
+ const h = turnHolder(r), open = turnOpen(r), from = open ? open.a : turnDoer(r), kept = turnTrades(r).filter(t => !t.open);
+ if (id === from) return { who: [from], turnOf: from === h ? '' : h, trades: kept };
+ const debt = turnDebt(r);
+ return { who: [id], turnOf: id === h ? '' : h, trades: [...kept, { a: from, b: id, open: true, ...(debt ? { debt } : {}) }] };
+}
+// What a saved job keeps from its sheet: with an order of two or more, the turn and any swaps stay as
+// they are while the people in them are still in the order; else the turn goes to whoever's next.
+function turnsSaved(r, turns, who) {
+ const now = turnOrder({ turns });
+ if (now.length < 2) return { who: now.length ? now : who, turns: [], turnOf: '', trades: [] };
+ const next = { ...r, turns: now }, d = turnDoer(next), h = turnHolder(next), trades = turnTrades(next), open = trades.find(t => t.open);
+ const keep = (r.turnOf ? now.includes(r.turnOf) : true) && now.includes(d) && (!open || open.b === d);
+ if (keep && (d !== h || whoList(r.who).length === 1)) return { who: [d], turns: now, turnOf: d === h ? '' : h, trades };
+ return { who: [h], turns: now, turnOf: '', trades: trades.filter(t => !t.open) };
+}
+// who has to name whoever does the turn, or reminders go to the wrong people. It stops doing so when
+// that person leaves the household, or for jobs saved with turns and no one person in who, and a
+// swap goes stale when one of its two people leaves. Each device puts it right when it sees this;
+// they all write the same value, so it settles at once.
+function turnRepair(r) {
+ if (!takesTurns(r)) return null;
+ const o = turnOrder(r), raw = Array.isArray(r.who) ? r.who : [], trades = turnTrades(r), open = trades.find(t => t.open);
+ const whoOk = raw.length === 1 && person(raw[0]) && (o.includes(raw[0]) || (r.turnOf && o.includes(r.turnOf))) && (!r.turnOf || o.includes(r.turnOf)) && (!open || open.b === raw[0]);
+ const tradesOk = trades.length === (Array.isArray(r.trades) ? r.trades.length : 0);
+ if (whoOk && tradesOk) return null;
+ return whoOk ? { trades } : { who: [turnHolder(r)], turnOf: '', trades: trades.filter(t => !t.open) };
+}
+function repairTurns() {
+ if (!loaded || !homeLoaded || !homeSaved || readOnly) return;
+ for (const r of routines()) { const ch = turnRepair(r); if (ch) patch(r.id, ch, false); }
+}
+const moveIn = (list, id, dir) => { const a = list.slice(), i = a.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; };
+const turnYou = id => id === me() && ME;
+const turnName = id => turnYou(id) ? 'Your' : pName(id) + '’s';
+const turnWho = id => turnYou(id) ? 'you' : pName(id);
+function turnText(r) {
+ const h = turnHolder(r), d = turnDoer(r), open = turnOpen(r), nx = (turnDone(r).who || [])[0], slot = turnAfter(r, h);
+ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+ const now = d === h ? turnName(h) + ' turn' : cap(turnWho(d)) + (turnYou(d) ? ' are' : ' is') + ' doing ' + (turnYou(h) ? 'your' : pName(h) + '’s') + ' turn' + (open ? (open.a === h ? ', swapped' : ', swapped with ' + turnWho(open.a)) : '');
+ return now + ' · then ' + turnWho(nx) + (nx !== slot ? ' in place of ' + turnWho(slot) : '');
+}
+
 const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === 'quarterly' ? addMonths(due, 3) : rep === 'yearly' ? addMonths(due, 12) : rep === 'biweekly' ? addDays(due, 14) : rep === 'weekly' ? addDays(due, 7) : '';
 
 /* ================= ui state ================= */
