@@ -8,7 +8,7 @@ const same = (x, y, m) => assert.deepEqual(JSON.parse(JSON.stringify(x)), y, m);
 function app() {
  const a = load(['core.js', 'editor.js', 'views1.js', 'views2.js', 'notes.js', 'search.js', 'sheets.js', 'actions.js'],
   ['viewPages', 'act', 'folders', 'folderOf', 'folderPath', 'parentOf', 'canNest', 'nestFolder', 'moveNote', 'deleteFolder',
-   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'icon', 'mdInline', 'backlinks', 'plainText', 'searchNotes', 'switcherRows', 'setDB: d => { DB = d; }'],
+   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'icon', 'mdInline', 'backlinks', 'plainText', 'searchNotes', 'switcherRows', 'snipOf', 'noteEntry', 'setDB: d => { DB = d; }'],
   'function viewSearch() { return ""; } window.scrollTo = () => {}; const HOME_ = () => HOME;');
  a.setHome({ name: 'Our home', people: [{ id: 'ana', name: 'Ana', c: 1 }] });
  a.setMe('ana');
@@ -269,7 +269,8 @@ test('Notes search ranks titles first, finds words in the text with a snippet, a
  same(ids('filter #warranty'), ['dw']);
  same(ids('#warranty'), ['dw']);
  same(ids('fridge size'), []);
- assert.match(a.searchNotes('month')[0].snip, /<mark>month<\/mark>/);
+ assert.match(a.snipOf(a.searchNotes('month')[0]), /<mark>month<\/mark>/);
+ assert.equal(a.searchNotes('month')[0].snip, undefined, 'snippets wait for the rows shown');
  // The Notes screen: jump to titles, then matches in the text, and a way to make the note.
  a.U.view = 'pages'; a.U.detail = null; a.U.nq = 'filter';
  const html = a.viewPages();
@@ -296,4 +297,21 @@ test('The quick switcher lists recent notes, then matches, and offers a new note
  assert.match(a.switcherRows(), /data-act="new-page" data-q="Gamma"/);
  a.click('new-page', undefined, 'Gamma');
  assert.ok(a.pages().some(p => p.title === 'Gamma'));
+});
+
+test('A note’s words are worked out again only when that note changes, and Ctrl K jumps only on Notes', () => {
+ const a = app();
+ a.note('n1', 'Garden', { body: 'Tomatoes', updatedAt: 1 });
+ a.add('task', 't1', 'Water', { updatedAt: 1 });
+ const first = a.noteEntry(a.R.get('n1'));
+ a.R.set('t1', { ...a.R.get('t1'), done: true, updatedAt: 2 });
+ assert.equal(a.noteEntry(a.R.get('n1')), first, 'another item changing leaves it be');
+ a.R.set('n1', { ...a.R.get('n1'), body: 'Tomatoes and beans', updatedAt: 3 });
+ assert.notEqual(a.noteEntry(a.R.get('n1')), first);
+ assert.equal(a.searchNotes('beans').length, 1);
+ // Elsewhere Ctrl K stays search everywhere (actions.js), so only the Notes screen is tried here.
+ const key = target => { a.U.view = 'pages'; a.U.sheet = null; a.fire('keydown', { key: 'k', metaKey: true, target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }); return !!(a.U.sheet && a.U.sheet.kind === 'switcher'); };
+ assert.equal(key({ id: '', isContentEditable: false, closest: () => null }), true);
+ assert.equal(key({ id: '', isContentEditable: true, closest: () => null }), false, 'not while writing');
+ assert.equal(key({ id: 'x', isContentEditable: false, closest: sel => (sel === 'input,textarea,select' ? {} : null) }), false, 'not in a box');
 });

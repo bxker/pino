@@ -179,7 +179,7 @@ function viewPages() {
   : `<span class="nx-wide">${esc(placeName(cur, all))}</span><span class="nx-narrow vh">${esc(n ? n.title || 'Untitled' : 'Notes')}</span>`;
  const f = where.at === 'list' && all.find(x => x.id === cur), path = f ? folderPath(cur, all) : [], up = path.length > 1 ? path[path.length - 2] : null;
  return `<div class="nx" data-at="${where.at}">
-<div class="nx-head">${where.at === 'list' ? `<button type="button" class="back nx-up" data-act="nplace" data-id="${esc(up ? up.id : '')}">‹ ${esc(up ? up.title : 'Notes')}</button>` : ''}<div class="headrow"><h1 id="screen-title" tabindex="-1" dir="auto">${title}</h1><span class="nx-hbtns"><button type="button" class="btn sm nx-swbtn" data-act="nswitch" aria-keyshortcuts="Control+O Meta+O" title="Jump to a note (${/Mac|iPhone|iPad/.test(window.navigator?.platform) ? '⌘' : 'Ctrl '}O)">${icon('search', 16)} Jump to</button><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New note</button></span></div></div>
+<div class="nx-head">${where.at === 'list' ? `<button type="button" class="back nx-up" data-act="nplace" data-id="${esc(up ? up.id : '')}">‹ ${esc(up ? up.title : 'Notes')}</button>` : ''}<div class="headrow"><h1 id="screen-title" tabindex="-1" dir="auto">${title}</h1><span class="nx-hbtns"><button type="button" class="btn sm nx-swbtn" data-act="nswitch" aria-keyshortcuts="Control+K Meta+K" title="Jump to a note (${/Mac|iPhone|iPad/.test(window.navigator?.platform) ? '⌘' : 'Ctrl '}K)">${icon('search', 16)} Jump to</button><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New note</button></span></div></div>
 <aside class="nx-tree" aria-label="Folders">${notesTree(cur, all)}</aside>
 <section class="nx-list" aria-label="${esc(placeName(cur, all))}">${notesList(cur, all, n)}</section>
 <article class="nx-note">${where.at === 'note' ? noteView(n, cur, all) : '<p class="empty nx-pick">Pick a note, or start a new one.</p>'}</article></div>`;
@@ -204,7 +204,7 @@ ${tags.size ? `<h2 class="nx-sec">Tags</h2><div class="ptags">${[...tags].sort((
 function notesList(cur, all, open) {
  const f = all.find(x => x.id === cur), path = f ? folderPath(cur, all) : [];
  const tag = U.ptag || null, q = (U.pq || '').trim();
- const hits = q ? searchNotes(q, notesIn(cur, { tag, all })) : null, snips = new Map(hits ? hits.map(h => [h.p.id, h.snip]) : []);
+ const hits = q ? searchNotes(q, notesIn(cur, { tag, all })).slice(0, 60) : null, snips = new Map(hits ? hits.map(h => [h.p.id, snipOf(h)]) : []);
  const shown = hits ? hits.map(h => h.p) : sortNotes(notesIn(cur, { tag, all }));
  const kids = f ? kidsOf(cur, all) : [];
  const canAdd = f && path.length < FOLDER_DEPTH;
@@ -288,40 +288,47 @@ function linkMention(srcId, targetId) {
 }
 
 /* ---------- search, on the device ---------- */
-// Notes' words, folded like search.js does, worked out once and kept until something changes. It
-// lives in memory only: nothing readable is written to the device or sent anywhere.
-let nIdx = null, nKey = '';
+// Notes' words, folded like search.js does. Each note's are worked out once and kept until that
+// note changes, so someone ticking a task elsewhere costs nothing here. They live in memory only:
+// nothing readable is written to the device or sent anywhere.
+const nIdx = new Map();
+const noteStamp = p => [p.updatedAt || 0, String(p.title || '').length, String(p.body || '').length].join(':');
+function noteEntry(p) {
+ const stamp = noteStamp(p), had = nIdx.get(p.id); if (had && had.stamp === stamp) return had;
+ const text = wikiText(p.body), plain = plainText(text);
+ const e = { stamp, t: foldText(p.title || ''), h: foldText(plainText(text.split('\n').filter(l => /^#{1,6} /.test(l)).join(' '))), b: foldText(plain), plain, tags: tagsOf(p) };
+ nIdx.set(p.id, e); return e;
+}
+// Gone notes leave the index now and then, so it doesn't grow without end.
+let nSweep = 0;
 function notesIndex() {
- const key = RGEN + ':' + R.size; if (nIdx && nKey === key) return nIdx;
- const m = new Map();
- for (const p of [...pages(), ...attachedNotes()]) {
-  const text = wikiText(p.body), plain = plainText(text);
-  m.set(p.id, { t: foldText(p.title || ''), h: foldText(plainText(text.split('\n').filter(l => /^#{1,6} /.test(l)).join(' '))), b: foldText(plain), plain, tags: tagsOf(p) });
- }
- nIdx = m; nKey = key; return m;
+ if (++nSweep % 50 === 0) for (const id of nIdx.keys()) if (!R.has(id)) nIdx.delete(id);
+ return nIdx;
 }
 // Every word has to be there; #word asks for that tag. Best first: the title starts with it, the
 // title has it, a heading has it, then the text; pinned before others, newer before older.
 function searchNotes(q, among = [...pages(), ...attachedNotes()]) {
  const all = foldText(q).split(/\s+/).filter(Boolean), tags = all.filter(w => w.startsWith('#') && w.length > 1).map(w => w.slice(1)), words = all.filter(w => !w.startsWith('#'));
  if (!words.length && !tags.length) return [];
- const idx = notesIndex(), out = [];
+ notesIndex(); const out = [];
  for (const p of among) {
-  const e = idx.get(p.id) || { t: foldText(p.title || ''), h: '', b: foldText(plainText(wikiText(p.body))), plain: plainText(wikiText(p.body)), tags: tagsOf(p) };
+  const e = noteEntry(p);
   if (!tags.every(t => e.tags.includes(t))) continue;
   if (!words.every(w => e.t.includes(w) || e.b.includes(w))) continue;
   const inTitle = words.length && words.every(w => e.t.includes(w));
   const rank = !words.length ? 4 : e.t.startsWith(words[0]) && inTitle ? 0 : inTitle ? 1 : words.some(w => e.t.includes(w)) ? 2 : words.some(w => e.h.includes(w)) ? 3 : 4;
-  out.push({ p, rank: rank - (p.pinned ? 0.5 : 0), inTitle, snip: inTitle || !words.length ? '' : snippet(e.plain, words) });
+  out.push({ p, e, rank: rank - (p.pinned ? 0.5 : 0), inTitle, words });
  }
  return out.sort((a, b) => a.rank - b.rank || (b.p.updatedAt || 0) - (a.p.updatedAt || 0));
 }
+// The text around the first match, worked out only for the rows that are shown.
+const snipOf = h => h.inTitle || !h.words.length ? '' : snippet(h.e.plain, h.words);
 const hitAct = p => p.attached ? 'context-note' : 'open-rec';
 const hitWhere = p => p.attached ? recordName(p) : folderOf(p) ? pathText(folderOf(p)) : 'Notes';
 function notesResults(q) {
  const found = searchNotes(q), words = foldText(q).split(/\s+/).filter(w => w && !w.startsWith('#'));
  const jump = found.filter(h => h.inTitle).slice(0, 6), text = found.filter(h => !h.inTitle);
- const row = h => `<li><button type="button" class="nx-srow" data-act="${hitAct(h.p)}" data-id="${h.p.id}"><b dir="auto">${markWords(h.p.title || 'Untitled', words)}</b><span class="nx-where">${icon(h.p.attached ? h.p.icon : folderOf(h.p) ? 'folder' : 'page', 13)} ${esc(hitWhere(h.p))}</span>${h.snip ? `<span class="snip" dir="auto">${h.snip}</span>` : ''}</button></li>`;
+ const row = h => `<li><button type="button" class="nx-srow" data-act="${hitAct(h.p)}" data-id="${h.p.id}"><b dir="auto">${markWords(h.p.title || 'Untitled', words)}</b><span class="nx-where">${icon(h.p.attached ? h.p.icon : folderOf(h.p) ? 'folder' : 'page', 13)} ${esc(hitWhere(h.p))}</span>${snipOf(h) ? `<span class="snip" dir="auto">${snipOf(h)}</span>` : ''}</button></li>`;
  const exact = found.some(h => foldText(h.p.title || '') === foldText(q.trim()));
  return `<div class="seg nx-scope" role="group" aria-label="Search in"><button type="button" aria-pressed="true">Notes</button><button type="button" aria-pressed="false" data-act="nsearch-all">All of Vesta</button></div>
 ${jump.length ? `<h2 class="nx-sec">Jump to</h2><ul class="nx-hits">${jump.map(row).join('')}</ul>` : ''}
@@ -329,7 +336,7 @@ ${text.length ? `<h2 class="nx-sec">In the text · ${text.length}</h2><ul class=
 ${!found.length ? `<p class="empty" style="margin-top:14px">No notes match “${esc(q)}”.</p>` : ''}
 ${!exact && words.length ? `<button type="button" class="linkish nx-newf" data-act="new-page" data-q="${esc(q.trim().slice(0, 120))}">${icon('plus', 16)} New note “${esc(q.trim().slice(0, 60))}”</button>` : ''}`;
 }
-// The quick switcher (Ctrl or ⌘ O, as in Obsidian): type part of a note's name to open it.
+// The quick switcher (Ctrl or ⌘ K on the Notes screen, like Obsidian's): type part of a note's name to open it.
 function openSwitcher() {
  U.sheet = { kind: 'switcher' }; U.qsw = ''; U.qswAt = 0;
  openSheet(`${shead('Jump to a note')}<div class="inline"><label class="vh" for="qsw">Note name</label><input type="text" id="qsw" autocomplete="off" enterkeyhint="go" placeholder="Type part of a note’s name" aria-controls="qsw-out"></div><ul class="nx-hits" id="qsw-out" role="listbox" aria-label="Notes">${switcherRows()}</ul>`);
@@ -343,9 +350,13 @@ function switcherRows() {
  if (!hs.length) return q ? `<li><button type="button" class="nx-srow on" data-act="new-page" data-q="${esc(q.slice(0, 120))}"><b>${icon('plus', 15)} New note “${esc(q.slice(0, 60))}”</b></button></li>` : '<li class="note">No notes yet.</li>';
  return hs.map((p, i) => `<li><button type="button" role="option" aria-selected="${i === U.qswAt}" class="nx-srow${i === U.qswAt ? ' on' : ''}" data-act="${hitAct(p)}" data-id="${p.id}"><b dir="auto">${markWords(p.title || 'Untitled', words)}</b><span class="nx-where">${esc(hitWhere(p))}</span></button></li>`).join('');
 }
+// Searching waits for a pause in typing, so a fast typist doesn't pay for every letter.
+let nTimer = 0;
+const later = fn => { clearTimeout(nTimer); nTimer = setTimeout(fn, 150); };
 document.addEventListener('input', e => {
  const t = e.target;
- if (t.id === 'nsearch') { U.nq = t.value; const q = t.value.trim(), out = $('nx-results'), body = $('nx-treebody'); if (out) out.innerHTML = q ? notesResults(q) : ''; if (body) body.hidden = !!q; }
+ if (t.id === 'nsearch') { U.nq = t.value; later(() => { const q = (U.nq || '').trim(), out = $('nx-results'), body = $('nx-treebody'); if (out) out.innerHTML = q ? notesResults(q) : ''; if (body) body.hidden = !!q; }); }
+ else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; later(render); }
  else if (t.id === 'qsw') { U.qsw = t.value; U.qswAt = 0; $('qsw-out').innerHTML = switcherRows(); }
 });
 document.addEventListener('keydown', e => {
@@ -356,8 +367,10 @@ document.addEventListener('keydown', e => {
   return;
  }
  if (e.target.id === 'nsearch' && e.key === 'Enter') { e.preventDefault(); const b = $('nx-results') && $('nx-results').querySelector('.nx-srow'); if (b) b.click(); return; }
- if (e.defaultPrevented || !e.key || e.key.toLowerCase() !== 'o' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
- if ($('sheet').classList.contains('on') || $('picker').classList.contains('on')) return;
+ // On the Notes screen, Ctrl or ⌘ K jumps to a note (search everywhere is one tap from there).
+ // It leaves typing alone, and leaves the browser's own shortcuts alone.
+ if (U.view !== 'pages' || e.defaultPrevented || !e.key || e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+ if (e.target.isContentEditable || (e.target.closest && e.target.closest('input,textarea,select')) || $('sheet').classList.contains('on') || $('picker').classList.contains('on')) return;
  e.preventDefault(); openSwitcher();
 });
 
