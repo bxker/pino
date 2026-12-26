@@ -12,7 +12,8 @@ function wikiHtml(id, label) {
 }
 function mdInline(s) {
  const links = [], wikis = [];
- let t = String(s).replace(WIKI, (m, id, label) => { wikis.push([id, label]); return '\u0001' + (wikis.length - 1) + '\u0001'; }).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, (m, txt, url) => { links.push([txt, url]); return '\u0000' + (links.length - 1) + '\u0000'; });
+ // The characters that hold places below can't come from the text itself.
+ let t = String(s).replace(/[\u0000\u0001\u0002]/g, '').replace(WIKI, (m, id, label) => { wikis.push([id, label]); return '\u0001' + (wikis.length - 1) + '\u0001'; }).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, (m, txt, url) => { links.push([txt, url]); return '\u0000' + (links.length - 1) + '\u0000'; });
  t = esc(t)
   .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
   .replace(/~~(.+?)~~/g, '<s>$1</s>')
@@ -152,7 +153,7 @@ function wikiPick(ed, range, back) {
 }
 document.addEventListener('input', e => {
  const ed = e.target.closest && e.target.closest('.ed'); if (!ed) return;
- if (e.inputType === 'insertText' && e.data === '[') {
+ if (/^insert(Text|CompositionText)$/.test(e.inputType) && e.data && e.data.slice(-1) === '[') {
   const s = getSelection(), n = s.anchorNode;
   if (n && n.nodeType === 3 && s.anchorOffset >= 2 && n.data.slice(s.anchorOffset - 2, s.anchorOffset) === '[[') { edChanged(ed); wikiPick(ed, s.getRangeAt(0).cloneRange(), 2); return; }
  }

@@ -190,7 +190,6 @@ test('Moving a note, making a folder inside a folder, and undo', () => {
  assert.equal(a.R.get(ap.id).title, 'Kitchen appliances');
 });
 
-<<<<<<< HEAD
 test('A note’s saved icon can’t put markup into the page, wherever icons are drawn', () => {
  const a = app(), probe = 'x"/><img src=x onerror="alert(1)"><path d="';
  assert.doesNotMatch(a.icon(probe), /<img|onerror/);
@@ -202,7 +201,8 @@ test('A note’s saved icon can’t put markup into the page, wherever icons are
  assert.doesNotMatch(a.viewPages(), /<img|onerror/);
  a.U.pview = 'list'; a.U.detail = null;
  assert.doesNotMatch(a.viewPages(), /<img|onerror/);
-=======
+});
+
 test('[[ ]] links go by id: they show the name today, survive a rename, and count as backlinks', () => {
  const a = app();
  a.note('reno', 'Kitchen reno', {});
@@ -236,5 +236,19 @@ test('A note lists what links to it and what names it without a link, and Link t
  assert.doesNotMatch(a.viewPages(), /Mentioned without a link/);
  a.undo();
  assert.equal(a.R.get('move').body, '- Pull the dishwasher out\n- Check the hose');
->>>>>>> 573181d (feat: [[ ]] links between notes and anything in Vesta, with backlinks and unlinked mentions)
+});
+
+test('Text can’t fake the editor’s placeholders, and mentions skip short or everyday titles', () => {
+ const a = app();
+ assert.doesNotThrow(() => a.mdInline('odd \u00010\u0001 and \u00000\u0000 text'));
+ assert.equal(a.mdInline('a\u0001b'), 'ab');
+ a.note('mom', 'Mom', {}); a.note('home', 'Home', {});
+ a.note('x', 'Visit', { body: 'Call Mom' });
+ for (let i = 0; i < 32; i++) a.note('h' + i, 'Note ' + i, { body: 'Back home by six' });
+ a.U.view = 'pages'; a.U.detail = 'mom';
+ assert.doesNotMatch(a.viewPages(), /Mentioned without a link/, 'three letters is too short');
+ a.U.detail = 'home';
+ const html = a.viewPages();
+ assert.doesNotMatch(html, /Mentioned without a link/);
+ assert.match(html, /comes up in more than 30 notes/);
 });

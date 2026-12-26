@@ -241,15 +241,22 @@ ${noteLinks(p)}</div>`;
 const textField = r => r.type === 'page' ? 'body' : r.type === 'recipe' ? 'steps' : 'notes';
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The title as a whole word, any case. Text already inside a [[ ]] link doesn't count.
+const MENTION_MIN = 4, MENTION_MAX = 30;
 function mentionAt(text, title) {
- const t = String(title || '').trim(); if (t.length < 3 || t === 'Untitled') return -1;
+ const t = String(title || '').trim(); if (t.length < MENTION_MIN || t === 'Untitled') return -1;
  const m = new RegExp(`(?<![\\p{L}\\p{N}])${reEsc(t)}(?![\\p{L}\\p{N}])`, 'iu').exec(String(text || '').replace(WIKI, m => ' '.repeat(m.length)));
  return m ? m.index : -1;
 }
-// Other notes, and notes on other things, that name this one without linking to it.
+// Other notes, and notes on other things, that name this one without linking to it. A title of
+// four letters or more, as a whole word. One that comes up in more than 30 is an everyday word
+// (Home, Mom), so those aren't listed.
 function mentionsOf(p) {
- const linked = new Set(backlinks(p.id).map(r => r.id));
- return [...pages(), ...attachedNotes()].filter(r => r.id !== p.id && !linked.has(r.id) && mentionAt(r.attached ? r.notes : r.body, p.title) >= 0);
+ const linked = new Set(backlinks(p.id).map(r => r.id)), out = [];
+ for (const r of [...pages(), ...attachedNotes()]) {
+  if (r.id === p.id || linked.has(r.id) || mentionAt(r.attached ? r.notes : r.body, p.title) < 0) continue;
+  out.push(r); if (out.length > MENTION_MAX) return { list: [], many: true };
+ }
+ return { list: out, many: false };
 }
 // The line around where one item links to or names another, with that link shown in bold.
 function contextOf(r, id, title) {
@@ -260,12 +267,13 @@ function contextOf(r, id, title) {
  return wikiText(line).replace(/^[#>\-* \[\]xX0-9.]+/, '').trim().slice(0, 160);
 }
 function noteLinks(p) {
- const out = linksOf(p).map(id => R.get(id)), back = backlinks(p.id), ments = mentionsOf(p);
+ const out = linksOf(p).map(id => R.get(id)), back = backlinks(p.id), { list: ments, many } = mentionsOf(p);
  const row = (r, extra = '') => `<div class="nx-brow">${extra}<button type="button" class="nx-bopen" data-act="${r.attached ? 'context-note' : 'open-rec'}" data-id="${r.id}"><b>${icon(r.type === 'page' ? r.icon || 'page' : tIcon(r.type), 15)}<span dir="auto">${esc(r.title || 'Untitled')}</span></b><span dir="auto">${esc(contextOf(r, p.id, p.title))}</span></button></div>`;
  return `<h2><span>Links</span><button type="button" class="linkish" data-act="pick-link" data-id="${p.id}">${icon('link', 16)} Link something</button></h2>
 <div class="links" data-linkbox="${p.id}">${out.map(x => chip(x, true)).join('') || '<p class="note" style="margin:0">Type [[ in the note to link a note, task or event where you write about it.</p>'}</div>
 ${back.length ? `<h2><span>Linked from <small>${back.length}</small></span></h2><div class="nx-blist">${back.map(r => row(r)).join('')}</div>` : ''}
-${ments.length ? `<h2><span>Mentioned without a link <small>${ments.length}</small></span></h2><div class="nx-blist">${ments.slice(0, 20).map(r => row(r, `<button type="button" class="nx-blink" data-act="note-link-mention" data-id="${r.id}" data-q="${p.id}" aria-label="Link “${esc(p.title)}” in ${esc(r.title || 'Untitled')}">Link</button>`)).join('')}</div>` : ''}`;
+${many ? `<p class="note">“${esc(p.title)}” comes up in more than ${MENTION_MAX} notes, so those aren’t listed here.</p>` : ''}
+${ments.length ? `<h2><span>Mentioned without a link <small>${ments.length}</small></span></h2><div class="nx-blist">${ments.map(r => row(r, `<button type="button" class="nx-blink" data-act="note-link-mention" data-id="${r.id}" data-q="${p.id}" aria-label="Link “${esc(p.title)}” in ${esc(r.title || 'Untitled')}">Link</button>`)).join('')}</div>` : ''}`;
 }
 // Turns the first mention of a note in another into a [[ ]] link.
 function linkMention(srcId, targetId) {
