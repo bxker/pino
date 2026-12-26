@@ -119,6 +119,9 @@ function act(a, el) {
   case 'push-test': VESTA_PUSH.test(id); break;
   case 'push-pref': VESTA_PUSH.pref(id); break;
   case 'push-refresh': VESTA_PUSH.refresh(); break;
+  case 'move-forward': VESTA_MOVE.forward(); break;
+  case 'move-back': VESTA_MOVE.back(); break;
+  case 'move-cancel': VESTA_MOVE.cancel(); break;
   /* capture */
   case 'cap-kind': { const inp = el.closest('form').querySelector('input'); inp.dataset.kind = id; capPreview(inp); inp.focus(); break; }
   /* calendar */

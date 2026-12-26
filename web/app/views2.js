@@ -320,6 +320,7 @@ ${HOME.people.map((p, i) => `<div class="member">${shape(p.id, 30)}<label class=
 <h2>Appearance</h2><div class="seg" role="group" aria-label="Theme" style="margin-top:0">${['auto', 'light', 'dark'].map(t => `<button type="button" data-act="theme" data-id="${t}" aria-pressed="${THEME === t}">${icon(THEME_ICON[t], 16)}${t === 'auto' ? 'Match my device' : THEME_LABEL[t]}</button>`).join('')}</div><p class="note">Saved on this device only, so each of you can pick your own.</p>
 ${window.VESTA_PUSH ? VESTA_PUSH.html() : ''}
 ${window.VESTA_NOTICES ? VESTA_NOTICES.html() : ''}
+${window.VESTA_MOVE ? VESTA_MOVE.html() : ''}
 ${typeof ACCOUNT !== 'undefined' ? ACCOUNT.html() : ''}
 <h2>Calendar</h2><div class="btns" style="margin-top:0"><button type="button" class="btn" data-act="export">${icon('dl', 18)} Export with reminders</button><button type="button" class="btn" data-act="import-ics">${icon('ul', 18)} Import a calendar file</button></div>
 <h2>Backup</h2><p class="note" style="margin-top:0">Download everything as a backup file, or as spreadsheets. Deleted items can also be restored from Activity for 60 days.</p><div class="btns"><button type="button" class="btn" data-act="backup-json">Full backup (.json)</button><button type="button" class="btn" data-act="backup-csv" data-id="task">Tasks (.csv)</button><button type="button" class="btn" data-act="backup-csv" data-id="goal">Goals (.csv)</button><button type="button" class="btn" data-act="backup-csv" data-id="bill">Bills (.csv)</button></div>${typeof ACCOUNT !== 'undefined' ? ACCOUNT.backupNote() : ''}

@@ -53,6 +53,7 @@
   async function load() {
     const r = await fetch(BASE + 'all', { cache: 'no-store' }); if (!r.ok) return fail(r);
     const j = await r.json();
+    if (!!j.encrypted !== SEALED) return location.reload(); // the household moved since this page opened
     let docs = Object.entries(j.docs);
     if (SEALED) {
       docs = [];
@@ -96,7 +97,7 @@
   }
   // Signed out, or no longer in this household: start again from the sign-in page.
   const out = r => { if (r.status === 401 || r.status === 403) location.replace('/'); return r; };
-  const fail = async r => { out(r); let j = {}; try { j = await r.json(); } catch (e) { } throw { code: j.code || 'unavailable', message: j.message || 'HTTP ' + r.status }; };
+  const fail = async r => { out(r); let j = {}; try { j = await r.json(); } catch (e) { } if (j.code === 'encrypted' || j.code === 'not_encrypted') location.reload(); throw { code: j.code || 'unavailable', message: j.message || 'HTTP ' + r.status }; };
   function docRef(path) {
     return {
       id: path.split('/').pop(), path,

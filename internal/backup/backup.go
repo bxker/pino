@@ -274,6 +274,11 @@ func (b *Backups) Status() Status {
 	return out
 }
 
+// Now makes a backup straight away, named for why: vesta-<day>-<why>.tar.gz.
+func (b *Backups) Now(why string, now time.Time) error {
+	return b.make(now.Format(time.DateOnly)+"-"+why, now)
+}
+
 /* ---------- at start, before anything opens the data ---------- */
 
 // BeforeUpdate backs up the data as the previous version left it.

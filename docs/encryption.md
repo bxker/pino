@@ -4,8 +4,8 @@ The aim: the server stores, syncs and sends reminders, but can't read any of it.
 has its own key, made and used only on its members' devices.
 
 **Status:** new households are encrypted: the server keeps their documents and photos sealed, and
-sends the reminders their devices prepared. Households from before stay readable until they are
-moved, which isn't built yet. In those, devices prepare sealed reminders too, and the server
+sends the reminders their devices prepared. A household from before can be moved to encryption from
+Family & settings (below). Until it is, its devices prepare sealed reminders too, and the server
 checks them against its own. [SECURITY.md](../SECURITY.md) says what to expect today.
 
 ## An encrypted household
@@ -77,6 +77,32 @@ bytes, or beyond that to the next Padmé size
 A change to this format needs a new version. `web/test/keys.test.js` holds an item sealed with
 today's, which must always open.
 
+## Moving a household to encryption
+
+An owner starts it in Family & settings, once backups are set up on the server. The server can't
+seal anything, so the device does the work and the server keeps it safe
+(`web/app/move.js`, `internal/server/move.go`):
+
+1. The server makes a backup (`vesta-<day>-before-encryption.tar.gz`), and from then on refuses
+   changes to the household until the move is done or cancelled.
+2. The device seals every document and photo into a copy the server keeps apart.
+3. The device opens every sealed copy and compares it with its original: the same path and the same
+   content, and the same bytes for each photo. One difference stops the move.
+4. The server checks that the copy holds as many documents as the household and every photo, and
+   switches: the sealed copy takes the place of the readable one, which is kept in
+   `readable-before-encryption.json`, and open pages reload.
+
+A move that stops (the app closed, the connection dropped) carries on from where it was: nothing is
+copied twice, and everything is checked again. It can also be cancelled.
+
+For 14 days an owner can go back the same way: the device opens everything as it is by then,
+including what was added or deleted since, and the server switches to that readable copy (keeping
+the sealed one in `sealed-before-going-back.json`).
+
+The readable copies stay on the server until they are removed, which comes next: the household's
+readable file, its original photos, and backups from before the move until they expire (30 days on
+the server, and longer wherever the server's backups are copied to).
+
 ## Reminders
 
 Each device that opens Vesta works out what falls due in the next 60 days (`web/app/notices.js`,
@@ -101,8 +127,7 @@ is how real notifications arrive.
 
 ## Still to build
 
-1. Existing households: full backup, encrypt, download and compare, switch, and a way back for a
-   while.
+1. Removing the readable copies a move leaves behind, once the owner says so.
 2. A new household key when someone leaves, the code members compare, and a page that shows who can
    read what.
 3. An outside review.
