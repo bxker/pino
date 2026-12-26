@@ -139,6 +139,7 @@ async function connect() {
  let db = null;
  try { db = await cu('db'); } catch (e) { db = null; }
  cu('assets').then(a => { ASSETS = a; });
+ loadZone();
  if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); render(); return; }
  DB = db; mode = 'shared';
  loadTimer = setTimeout(() => { stale = true; render(); }, 10000);
@@ -370,10 +371,11 @@ function choreRooms(jobs, day = today()) {
  return [...by].map(([room, js]) => ({ room, jobs: js.sort((a, b) => (a.next || '9').localeCompare(b.next || '9')), state: roomState(js, day) }))
   .sort((a, b) => (!a.room - !b.room) || STATE_RANK[a.state] - STATE_RANK[b.state] || a.room.localeCompare(b.room));
 }
-// What to do with the time there is: the most urgent jobs that fit, three at most.
+// What to do with the time there is: the most urgent overdue or due-soon jobs that fit, three at
+// most. Jobs not due yet aren't offered, so nobody is nudged to do one early.
 function choreSuggest(jobs, minutes, day = today()) {
  const out = []; let left = minutes;
- for (const r of jobs.filter(x => effortMin(x) <= minutes).sort((a, b) => (a.next || '9').localeCompare(b.next || '9'))) {
+ for (const r of jobs.filter(x => effortMin(x) <= minutes && choreState(x, day) !== 'ok').sort((a, b) => (a.next || '9').localeCompare(b.next || '9'))) {
   if (out.length === 3) break; if (effortMin(r) <= left) { out.push(r); left -= effortMin(r); }
  }
  return out;
@@ -386,7 +388,17 @@ const unassigned = r => !takesTurns(r) && !(Array.isArray(r.who) && r.who.some(i
 // in the household's (the server's) time zone when this device knows it. A week that has ended
 // keeps its awards: undoing something from it takes nothing away.
 const pointsOn = () => !!(HOME.points && HOME.points.on);
-const homeZone = () => { const n = window.VESTA_NOTICES, s = n && n.state && n.state.status; return s && typeof s.zone === 'string' ? s.zone : ''; };
+// The server's zone, asked for once at start (the same answer prepared.js reads) and kept for next time.
+let HOME_ZONE = '';
+try { HOME_ZONE = localStorage.getItem('vesta.zone') || ''; } catch (e) {}
+function loadZone() {
+ const h = VESTA.household; if (!h || !h.id || typeof fetch !== 'function') return;
+ fetch('/api/h/' + h.id + '/notices', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+  if (!j || typeof j.zone !== 'string') return; HOME_ZONE = j.zone;
+  try { localStorage.setItem('vesta.zone', j.zone); } catch (e) {}
+ }, () => {});
+}
+const homeZone = () => { const n = window.VESTA_NOTICES, s = n && n.state && n.state.status; return s && typeof s.zone === 'string' && s.zone ? s.zone : HOME_ZONE; };
 function homeDay(ms = Date.now()) {
  const z = homeZone(); if (!z) return ymd(new Date(ms));
  try { const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value; return `${p.year}-${p.month}-${p.day}`; } catch (e) { return ymd(new Date(ms)); }

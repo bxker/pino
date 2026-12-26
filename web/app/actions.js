@@ -52,8 +52,8 @@ function routineDone(id) {
  const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '' };
  const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? '. ' + turnName(turn.who[0]) + ' turn' : '';
  patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + '’s turn' : ''));
- // the occurrence is the date it was due: a second device ticking the same one earns nothing more
- const occ = r.next || today(), a = credit('routine', r, occ, effortPts(r));
+ // one award per job per day, the household's: a second tick that day, from any phone, earns nothing
+ const occ = homeDay(), a = credit('routine', r, occ, effortPts(r));
  toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}${by}${pointsNote(a)}`, () => { patch(id, prev, 'reopened'); uncredit('routine', r, occ); });
 }
 // A goal reaching Done earns once; leaving Done this week takes it back.
@@ -163,7 +163,7 @@ function act(a, el) {
   case 'sort': U.sort = [id, U.sort[0] === id ? -U.sort[1] : 1]; saveUi(); render(); break;
   case 'new-goal': closeSheet(); sheetGoal(null); break;
   case 'goal-done': { const g = R.get(id); if (!g) break; const was = { status: g.status, progress: g.progress }; const done = g.status !== 'Done'; patch(id, done ? { status: 'Done', progress: 100 } : { status: 'In progress', progress: Number(g.progress) === 100 ? 0 : g.progress }, done ? 'completed' : 'reopened'); const aw = goalMoved(g, g.status, done ? 'Done' : 'In progress'); toast(done ? 'Done: ' + g.title + pointsNote(aw) : 'Back in progress', () => { patch(id, was, 'reopened'); goalMoved(g, done ? 'Done' : 'In progress', was.status); }); break; }
-  case 'habit': { const g = R.get(id); if (!g) break; const k = periodKey(g.cadence, today()); const log = { ...(g.log || {}) }; const on = !log[k]; if (on) log[k] = me() || true; else delete log[k]; patch(id, { log, status: g.status === 'Planned' || g.status === 'Backlog' ? 'In progress' : g.status }, on ? 'checked in' : 'reopened'); if (!on) uncredit('habit', g, k); else { const aw = credit('habit', g, k); if (aw) toast('Checked in: ' + g.title + pointsNote(aw)); } break; }
+  case 'habit': { const g = R.get(id); if (!g) break; const k = periodKey(g.cadence, today()); const log = { ...(g.log || {}) }; const on = !log[k]; if (on) log[k] = me() || true; else delete log[k]; patch(id, { log, status: g.status === 'Planned' || g.status === 'Backlog' ? 'In progress' : g.status }, on ? 'checked in' : 'reopened'); const hk = periodKey(g.cadence, homeDay()); if (!on) uncredit('habit', g, hk); else { const aw = credit('habit', g, hk); if (aw) toast('Checked in: ' + g.title + pointsNote(aw)); } break; }
   case 'goal-to-task': { const g = R.get(U.sheet && U.sheet.id); if (!g) break; closeSheet(); sheetTask(null, { title: '', links: [g.id] }); break; }
   /* meals */
   case 'meal-tab': U.mealTab = id; render(); break;

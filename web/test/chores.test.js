@@ -34,7 +34,7 @@ test('a job’s status and a room’s are words, worst first', () => {
     [['Bathroom', 'late', ['d', 'c']], ['Kitchen', 'soon', ['e', 'a']], ['', 'late', ['b']]]);
 });
 
-test('with ten minutes, the most urgent small jobs that fit, three at most', () => {
+test('with ten minutes, the most urgent overdue or due-soon jobs that fit, three at most', () => {
   const a = load(['core.js'], ['choreSuggest']);
   const t = '2027-01-12';
   const js = [
@@ -46,6 +46,8 @@ test('with ten minutes, the most urgent small jobs that fit, three at most', () 
   assert.deepEqual(plain(a.choreSuggest(js, 30, t).map(r => r.id)), ['unset']);
   assert.deepEqual(plain(a.choreSuggest(js, 60, t).map(r => r.id)), ['big']);
   assert.deepEqual(plain(a.choreSuggest(js.filter(r => r.id !== 'big'), 60, t).map(r => r.id)), ['unset', 'm1']);
+  // a job not due yet is never offered, so nobody is nudged to tick it early
+  assert.deepEqual(plain(a.choreSuggest([job({ id: 'later', effort: 'small', next: '2027-03-01' }), job({ id: 'soon', effort: 'small', next: '2027-01-14' })], 60, t).map(r => r.id)), ['soon']);
   assert.equal(a.choreSuggest([job({ id: 'x', effort: 'small' }), job({ id: 'y', effort: 'small' }), job({ id: 'z', effort: 'small' }), job({ id: 'w', effort: 'small' })], 60, t).length, 3);
 });
 
@@ -132,11 +134,23 @@ test('two devices, a retry or reopening the reset award an occurrence once', () 
   assert.equal(a.weekPoints(a.thisWeek()), 5);
 });
 
+test('a house job ticked twice the same day, from two phones or by a double tap, earns once', () => {
+  const a = app(); a.setHome(home({ on: true })); a.setMe('ana');
+  a.R.set('rt_bath', job({ id: 'rt_bath', title: 'Clean the bath', effort: 'large', next: day(0) }));
+  a.routineDone('rt_bath');
+  a.setMe('ben'); // the second phone, once synced: next is a week out now
+  a.routineDone('rt_bath');
+  assert.equal(a.weekPoints(a.thisWeek()), 3);
+  assert.deepEqual(plain(a.awardsIn(a.thisWeek()).map(x => [x.kind, x.pts, x.by])), [['routine', 3, 'ana']]);
+  // the award belongs to the day it was done, so next week's real tick isn't blocked by it
+  assert.equal(a.awardsIn(a.thisWeek())[0].key, `routine_rt_bath_${a.homeDay()}`);
+});
+
 test('undo takes back the award it made, and doing it again restores only that one', () => {
   const a = app(); a.setHome(home({ on: true })); a.setMe('ana');
   a.R.set('rt_sink', job({ effort: 'large', next: '2027-01-04' }));
   a.routineDone('rt_sink');
-  const id = a.awardId(a.awardKey('routine', 'rt_sink', '2027-01-04'));
+  const id = a.awardId(a.awardKey('routine', 'rt_sink', a.homeDay()));
   assert.equal(a.R.get(id).pts, 3);
   a.undo();
   assert.equal(a.R.has(id), false);
@@ -169,6 +183,9 @@ test('weeks start on Monday in the household’s time zone, and an ended week ke
   assert.equal(app('Pacific/Auckland').homeDay(ms), '2027-01-04');
   assert.equal(app('America/Los_Angeles').homeDay(ms), '2027-01-03');
   assert.equal(app('Not/AZone').homeDay(ms).length, 10); // a zone it can't read: this device's day
+  // asked for at start and kept: known before the prepared reminders have run
+  const kept = load(['core.js'], ['homeDay'], "localStorage.setItem('vesta.zone', 'Pacific/Auckland');");
+  assert.equal(kept.homeDay(ms), '2027-01-04');
 
   const a = app(); a.setHome(home({ on: true, targets: { '2026-12-28': 12 } })); a.setMe('ana');
   const last = a.thisWeek() > '2027-01-04' ? '2027-01-04' : '2026-12-28';
