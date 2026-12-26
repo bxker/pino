@@ -1,7 +1,15 @@
 'use strict';
 /* ================= sheets ================= */
 let sheetFocus = null;
-function openSheet(html) { sheetFocus = document.activeElement; $('sheet-in').innerHTML = '<div class="grab"></div>' + html; $('sheet').classList.add('on'); document.body.style.overflow = 'hidden'; const f = $('sheet-in').querySelector('input[type=text]:not([type=hidden])'); setTimeout(() => (f || $('sheet-title')).focus(), 40); }
+function openSheet(html) {
+ sheetFocus = document.activeElement;
+ $('toast').classList.remove('show');
+ $('sheet-in').innerHTML = '<div class="grab"></div>' + html;
+ $('sheet').classList.add('on');
+ document.body.style.overflow = 'hidden';
+ const f = $('sheet-in').querySelector('input[type=text]');
+ setTimeout(() => (f || $('sheet-title')).focus(), 40);
+}
 function closeSheet() { $('sheet').classList.remove('on'); document.body.style.overflow = ''; U.sheet = null; if (sheetFocus && document.contains(sheetFocus)) sheetFocus.focus({ preventScroll: true }); }
 const shead = t => `<div class="shead"><h1 id="sheet-title" tabindex="-1">${t}</h1><button type="button" class="round" data-act="close" aria-label="Close">${icon('x', 20)}</button></div>`;
 const whoPick = sel => `<div class="field"><span>Who</span><div class="who" role="group" aria-label="Who">${HOME.people.map(p => `<button type="button" class="${pc(p.id)}" data-act="toggle-who" data-id="${esc(p.id)}" aria-pressed="${whoList(sel).includes(p.id)}">${shape(p.id, 18)}${esc(p.name)}</button>`).join('')}</div><input type="hidden" name="who" value="${esc(whoList(sel).join(','))}"></div>`;
@@ -14,9 +22,16 @@ const readNotes = () => { const ed = $('ed-f-notes'); return ed ? edToMd(ed) : '
 const sel = (name, opts, cur) => `<select name="${name}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 const delBtn = id => id ? '<button type="button" class="btn danger" data-act="del-rec">Delete</button>' : '';
 
+function sheetContextNote(r) {
+ U.sheet = { kind: 'context-note', id: r.id };
+ openSheet(`${shead(esc(r.title))}<form data-form="context-note">
+ ${notesField(r.notes, recordName(r) + ' notes')}
+ <div class="btns"><button type="submit" class="btn primary">Save</button>
+ <button type="submit" name="source" class="btn">Save and open ${esc(recordName(r).toLowerCase())}</button></div></form>`);
+}
 function sheetQuick() {
  const q = (act, cls, ic, l) => `<button type="button" class="${cls}" data-act="${act}">${icon(ic)}${l}</button>`;
- openSheet(`${shead('Add')}${captureBox('cap-sheet')}<div class="qa">${q('new-task', 'p4', 'task', 'Task')}${q('new-event', 'p0', 'cal', 'Event')}${q('quick-item', 'p2', 'cart', 'To a list')}${q('new-bill', 'p1', 'bill', 'Bill')}${q('new-routine', 'p2', 'tool', 'House job')}${q('new-project', 'p3', 'project', 'Project')}${q('new-trip', 'p0', 'plane', 'Trip')}${q('new-goal', 'p4', 'goal', 'Goal')}${q('new-meal', 'p3', 'meal', 'Dinner')}${q('new-page', 'p1', 'page', 'Page')}</div>`);
+ openSheet(`${shead('Add')}${captureBox('cap-sheet')}<div class="qa">${q('new-task', 'p4', 'task', 'Task')}${q('new-event', 'p0', 'cal', 'Event')}${q('quick-item', 'p2', 'cart', 'To a list')}${q('new-bill', 'p1', 'bill', 'Bill')}${q('new-routine', 'p2', 'tool', 'House job')}${q('new-project', 'p3', 'project', 'Project')}${q('new-trip', 'p0', 'plane', 'Trip')}${q('new-goal', 'p4', 'goal', 'Goal')}${q('new-habit', 'p2', 'repeat', 'Habit')}${q('new-list', 'p0', 'list', 'List')}${q('new-meal', 'p3', 'meal', 'Dinner')}${q('new-page', 'p1', 'page', 'Note')}</div>`);
 }
 function sheetEvent(id, o = {}) {
  const e = id ? R.get(id) : { title: '', date: o.date || U.calDay || today(), start: '', end: '', who: [], repeat: '', where: '', notes: '', alert: '', links: o.links || [] };
@@ -36,25 +51,35 @@ ${notesField(e.notes)}
 }
 const REPEATS = [['', 'Doesn’t repeat'], ['1 days', 'Every day'], ['1 weeks', 'Every week'], ['2 weeks', 'Every 2 weeks'], ['1 months', 'Every month'], ['3 months', 'Every 3 months'], ['1 years', 'Every year'], ['other', 'Something else…']];
 function sheetTask(id, o = {}) {
- const k = id ? R.get(id) : { title: o.title || '', due: o.due || '', time: '', who: U.who === 'all' ? [me()] : [U.who], project: o.project || U.taskProject || '', notes: '', links: o.links || [] };
+ const k = id ? R.get(id) : { title: o.title || '', due: o.due || '', time: '', who: U.who === 'all' ? [me()] : [U.who], project: o.project || (U.view === 'tasks' ? U.taskProject : '') || '', notes: '', links: o.links || [] };
  U.sheet = { kind: 'task', id };
  openSheet(`${shead(id ? 'Task' : 'New task')}<form data-form="task" autocomplete="off">
 <label class="field"><span>Task</span><input type="text" name="title" value="${esc(k.title)}" maxlength="140" required></label>
-<div class="two"><label class="field"><span>Due</span><input type="date" name="due" value="${esc(k.due || '')}"></label><label class="field"><span>Time</span><input type="time" name="time" value="${esc(k.time || '')}"></label></div>
+<div class="two"><label class="field"><span>Due</span><input type="date" name="due" value="${esc((k.waitOn ? k.waitDue : k.due) || '')}"></label><label class="field"><span>Time</span><input type="time" name="time" value="${esc((k.waitOn ? k.waitTime : k.time) || '')}"></label></div>
 <label class="field"><span>Repeats</span>${sel('repeat', REPEATS, !k.every ? '' : REPEATS.some(([x]) => x === k.every + ' ' + k.unit) ? k.every + ' ' + k.unit : 'other')}</label>
 <div class="two" id="rep-other"${k.every && !REPEATS.some(([x]) => x === k.every + ' ' + k.unit) ? '' : ' hidden'}><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" inputmode="numeric" value="${esc(k.every || 2)}"></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], k.unit || 'weeks')}</label></div>
+${waitField(k)}
 ${whoPick(k.who)}
-<label class="field"><span>Project</span>${sel('project', [['', 'No project'], ...projects().filter(p => p.status !== 'Done' || p.id === k.project).map(p => [p.id, p.title])], k.project || '')}</label>
+<label class="field"><span>Project</span>${sel('project', [['', 'No project'], ...[...projects(), ...trips()].filter(p => p.status !== 'Done' || p.id === k.project).map(p => [p.id, p.title])], k.project || '')}</label>
 ${linkField(linksOf(k))}
 ${notesField(k.notes)}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? `<button type="button" class="btn" data-act="task-tick" data-id="${id}" data-close="1">${k.done ? 'Mark not done' : k.every ? 'Done this time' : 'Mark done'}</button>` : ''}${delBtn(id)}</div>${id && k.createdBy ? `<p class="note">Added by ${esc(pName(k.createdBy))}${k.done && k.doneBy ? ' · done by ' + esc(pName(k.doneBy)) : k.every && k.lastDone ? ' · last done ' + esc(shortDate(k.lastDone)) + (k.lastBy ? ' by ' + esc(pName(k.lastBy)) : '') : ''}</p>` : ''}</form>`);
 }
-function sheetGoal(id) {
- const g = id ? R.get(id) : { title: '', category: U.lastArea || 'Health', who: U.who === 'all' ? [] : [U.who], status: 'Planned', due: '', start: '', cadence: '', target: '', progress: 0, notes: '', priority: 'Medium', links: [] };
+// Waiting on someone outside the household: the task leaves the open ones until the follow-up date.
+function waitField(k) {
+ const on = !!k.waitOn && !k.done;
+ const warn = on ? waitWarn(k.waitDue, k.due) : '';
+ return `<details class="more wait" id="wait-box"${on ? ' open' : ''}><summary>${on ? 'Waiting on ' + esc(k.waitOn) : 'Waiting on someone?'}</summary>
+<div class="two"><label class="field"><span>Waiting on</span><input type="text" name="waitOn" value="${esc(on ? k.waitOn : '')}" maxlength="60" placeholder="The plumber, Bob’s Roofing…"></label><label class="field"><span>Follow up on</span><input type="date" name="waitUntil" value="${esc(on ? k.due : addDays(today(), 7))}"></label></div>
+<p class="note late" id="wait-warn" style="margin-top:6px"${warn ? '' : ' hidden'}>${esc(warn)}</p>
+<p class="note" style="margin-top:6px">${on ? `It comes back with “Follow up with ${esc(k.waitOn)}” on that date.` : 'It leaves your open tasks and comes back on the follow-up date.'}</p>${on ? `<div class="minis"><button type="button" class="mini" data-act="wait-stop" data-id="${k.id}">Stop waiting</button></div>` : ''}</details>`;
+}
+function sheetGoal(id, habit = false) {
+ const g = id ? R.get(id) : { title: '', category: U.lastArea || 'Health', who: U.who === 'all' ? [] : [U.who], status: 'Planned', due: '', start: '', cadence: habit ? 'Daily' : '', target: '', progress: 0, notes: '', priority: 'Medium', links: [] };
  U.sheet = { kind: 'goal', id };
  const areas = [...new Set([...Object.keys(AREAS), ...goals().map(x => x.category).filter(Boolean)])];
- openSheet(`${shead(id ? 'Goal' : 'New goal')}<form data-form="goal" autocomplete="off">
-<label class="field"><span>Goal</span><input type="text" name="title" value="${esc(g.title)}" maxlength="120" required></label>
+ openSheet(`${shead(g.cadence ? (id ? 'Habit' : 'New habit') : (id ? 'Goal' : 'New goal'))}<form data-form="goal" autocomplete="off">
+<label class="field"><span>${g.cadence ? 'Habit' : 'Goal'}</span><input type="text" name="title" value="${esc(g.title)}" maxlength="120" required></label>
 <div class="two"><label class="field"><span>Area</span>${sel('category', areas.map(a => [a, a]), g.category)}</label><label class="field"><span>Status</span>${sel('status', STATUS.map(s => [s, s]), g.status || 'Planned')}</label></div>
 ${whoPick(g.who)}
 <div class="two"><label class="field"><span>Repeats</span>${sel('cadence', CAD.map(c => [c, c || 'One-time goal']), g.cadence || '')}</label><label class="field"><span>Priority</span>${sel('priority', ['Urgent', 'High', 'Medium', 'Low'].map(s => [s, s]), g.priority || 'Medium')}</label></div>
@@ -97,25 +122,52 @@ function sheetItem(id, listId) {
 <div class="two"><label class="field"><span>List</span>${sel('list', lists().map(x => [x.id, x.title]), i.list)}</label>${isGroceryList(l) || (!id && !isPlainList(l)) ? `<label class="field"><span>Aisle</span>${sel('section', [['', 'Guess for me'], ...SECTIONS.map(s => [s, s])], i.section || '')}</label>` : ''}</div>
 <div class="btns"><button type="submit" class="btn primary">${id ? 'Save' : 'Add'}</button>${id ? '<button type="button" class="btn" data-act="item-to-task">Make it a task</button>' : ''}${delBtn(id)}</div></form>`);
 }
-function sheetList(id) {
- const l = id ? R.get(id) : { title: '', kind: '' };
- U.sheet = { kind: 'list', id };
- openSheet(`${shead(id ? 'List settings' : 'New list')}<form data-form="list" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="title" value="${esc(l.title)}" maxlength="40" required placeholder="Groceries, Hardware store…"></label>
-<label class="field"><span>Kind</span>${sel('kind', [['check', 'Checklist'], ['plain', 'Simple list, no checkboxes'], ['grocery', 'Grocery store, sorted by aisle']], l.kind || (isGroceryList(l) ? 'grocery' : 'check'))}</label>
+function sheetList(id, shopping = false) {
+ const l = id ? R.get(id) : { title: shopping ? 'Groceries' : '', kind: shopping ? 'grocery' : '' };
+ U.sheet = { kind: 'list', id, shopping };
+ openSheet(`${shead(id ? 'List settings' : shopping ? 'New shopping list' : 'New list')}<form data-form="list" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="title" value="${esc(l.title)}" maxlength="40" required placeholder="Groceries, Hardware store…"></label>
+<label class="field"><span>Kind</span>${sel('kind', [['check', 'Checklist'], ['plain', 'Simple list, no checkboxes'], ['grocery', 'Shopping list, sorted by aisle']], l.kind || (isGroceryList(l) ? 'grocery' : 'check'))}</label>
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? '<button type="button" class="btn danger" data-act="del-list">Delete list</button>' : ''}</div></form>`);
 }
 function sheetRoutine(id, o = {}) {
- const r = id ? R.get(id) : { title: o.title || '', every: o.every || 3, unit: o.unit || 'months', next: today(), who: [], area: o.area || '', notes: '', links: [] };
+ const r = id ? R.get(id) : { title: o.title || '', every: o.every || 3, unit: o.unit || 'months', next: today(), who: [], area: o.area || '', effort: o.effort || '', notes: '', links: [] };
  U.sheet = { kind: 'routine', id };
  openSheet(`${shead(id ? 'House job' : 'New house job')}<form data-form="routine" autocomplete="off">
 <label class="field"><span>Job</span><input type="text" name="title" value="${esc(r.title)}" maxlength="100" required placeholder="Replace HVAC filter"></label>
 <div class="two"><label class="field"><span>Every</span><input type="number" name="every" min="1" max="99" value="${esc(r.every)}" required></label><label class="field"><span>&nbsp;</span>${sel('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']], r.unit)}</label></div>
-<div class="two"><label class="field"><span>Next due</span><input type="date" name="next" value="${esc(r.next || '')}" required></label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(r.area || '')}" maxlength="40" placeholder="Kitchen, outside…"></label></div>
-${whoPick(r.who)}
+<div class="two"><label class="field"><span>Next due</span><input type="date" name="next" value="${esc(r.next || '')}" required></label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(r.area || '')}" maxlength="40" placeholder="Kitchen, outside…" list="rooms"></label></div>
+<datalist id="rooms">${[...new Set([...ROOMS, ...routines().map(roomOf).filter(Boolean)])].map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+<label class="field"><span>Effort</span>${sel('effort', [['', 'Not set'], ...Object.entries(EFFORT).map(([k, [l, p, , about]]) => [k, `${l}, ${about}${pointsOn() ? ` · ${p} ${p === 1 ? 'point' : 'points'}` : ''}`])], effortOf(r))}</label>
+<div id="turns-box">${turnsBox(takesTurns(r), turnOrder(r), r.who)}</div>
+${id && takesTurns(r) ? turnNow(r) : ''}
 ${linkField(linksOf(r))}
 ${notesField(r.notes, 'Notes, sizes, how-to')}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${id ? `<button type="button" class="btn" data-act="routine-done" data-id="${id}" data-close="1">Done today</button>` : ''}${delBtn(id)}</div>
 ${(r.history || []).length ? `<h2>History</h2><ul class="rows">${r.history.slice().reverse().map(h => `<li>${shape(h.by, 18)}<div class="rb">${esc(shortDate(h.d))}<small>${esc(pName(h.by))}</small></div></li>`).join('')}</ul>` : ''}</form>`);
+}
+// Who does a house job: the same people each time, or turns in an order. Kept in the form's
+// hidden fields, so changing it redraws only this box and leaves the rest of the form as typed.
+function turnsBox(on, order, who) {
+ const mode = `<div class="field"><span>How it’s shared</span><div class="seg" role="group" aria-label="How it’s shared" style="margin:0 0 10px"><button type="button" data-act="turns-on" data-id="0" aria-pressed="${!on}">The same each time</button><button type="button" data-act="turns-on" data-id="1" aria-pressed="${on}">Take turns</button></div>`;
+ if (!on) return mode + `</div>${whoPick(who)}<input type="hidden" name="turnson" value=""><input type="hidden" name="turns" value="${esc(order.join(','))}">`;
+ const rest = HOME.people.map(p => p.id).filter(id => !order.includes(id));
+ const row = (id, i) => { const inIt = i >= 0, n = pName(id); return `<li class="${pc(id)}">${shape(id, 20)}<div class="rb">${esc(n)}<small>${inIt ? (i + 1) + ' in the order' : 'Not taking part'}</small></div>${inIt ? `<button type="button" class="round sm" data-act="turn-move" data-id="${esc(id)}" data-q="-1" aria-label="Move ${esc(n)} earlier"${i === 0 ? ' disabled' : ''}>‹</button><button type="button" class="round sm" data-act="turn-move" data-id="${esc(id)}" data-q="1" aria-label="Move ${esc(n)} later"${i === order.length - 1 ? ' disabled' : ''}>›</button>` : ''}<button type="button" class="mini" data-act="turn-in" data-id="${esc(id)}" aria-pressed="${inIt}" aria-label="${esc(n)} takes part">${inIt ? 'Taking part' : 'Add'}</button></li>`; };
+ return mode + `<ul class="rows turns">${order.map(row).join('')}${rest.map(id => row(id, -1)).join('')}</ul>${order.length < 2 ? '<p class="note">Choose at least two people to take turns.</p>' : ''}</div><input type="hidden" name="who" value="${esc((Array.isArray(who) ? who : []).join(','))}"><input type="hidden" name="turnson" value="1"><input type="hidden" name="turns" value="${esc(order.join(','))}">`;
+}
+function drawTurns(a, el) {
+ const box = $('turns-box'), f = box && box.closest('form'); if (!f) return;
+ let on = f.turnson.value === '1', order = f.turns.value.split(',').filter(id => person(id)); const who = readWho(f), id = el.dataset.id;
+ if (a === 'turns-on') { on = id === '1'; if (on && !order.length) order = whoList(who).length > 1 && !isEveryone(who) ? whoList(who) : HOME.people.map(p => p.id); }
+ else if (a === 'turn-in') order = order.includes(id) ? order.filter(x => x !== id) : [...order, id];
+ else if (a === 'turn-move') order = moveIn(order, id, +el.dataset.q);
+ box.innerHTML = turnsBox(on, order, who);
+ const back = box.querySelector(`[data-act="${a}"][data-id="${CSS.escape(id)}"]${a === 'turn-move' ? `[data-q="${el.dataset.q}"]` : ''}:not([disabled])`) || box.querySelector(`[data-act="turn-in"][data-id="${CSS.escape(id)}"]`);
+ if (back) back.focus();
+}
+// Whose turn it is now, with skipping it and swapping it. These save at once.
+function turnNow(r) {
+ const doing = turnDoer(r), open = turnOpen(r), others = turnOrder(r).filter(id => id !== doing);
+ return `<div class="field" id="turn-now"><span>This turn</span><p class="note" style="margin:0">${esc(turnText(r))}</p><div class="minis"><button type="button" class="mini" data-act="turn-skip" data-id="${r.id}">Skip this turn</button></div><div class="minis" role="group" aria-label="Swap this turn: they do it now, and you do their next one">${others.map(id => `<button type="button" class="mini" data-act="turn-give" data-id="${r.id}" data-q="${esc(id)}">${open && id === open.a ? 'Swap back to ' : 'Swap with '}${esc(pName(id))}</button>`).join('')}</div></div>`;
 }
 function sheetBill(id, preset) {
  const b = id ? R.get(id) : { title: preset || '', amount: 0, due: '', repeat: 'monthly', autopay: false, who: [], notes: '', links: [] };
@@ -137,7 +189,7 @@ function sheetProject(id) {
 <label class="field"><span>Project</span><input type="text" name="title" value="${esc(p.title)}" maxlength="100" required placeholder="Paint the fence"></label>
 <div class="two"><label class="field"><span>Status</span>${sel('status', PSTATUS.map(s => [s, s]), p.status || 'Planning')}</label><label class="field"><span>Room or area</span><input type="text" name="area" value="${esc(p.area || '')}" maxlength="40"></label></div>
 <div class="two"><label class="field"><span>Start</span><input type="date" name="start" value="${esc(p.start || '')}"></label><label class="field"><span>Finish by</span><input type="date" name="due" value="${esc(p.due || '')}"></label></div>
-<label class="field"><span>Budget</span><input type="text" name="budget" inputmode="decimal" value="${p.budget ? esc((p.budget / 100).toFixed(0)) : ''}" placeholder="$"></label>
+<label class="field"><span>Budget</span><input type="text" name="budget" inputmode="decimal" value="${p.budget ? esc((p.budget / 100).toFixed(2)) : ''}" placeholder="$"></label>
 ${whoPick(p.who)}
 ${id ? '' : linkField([])}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${delBtn(id)}</div></form>`);
@@ -149,6 +201,7 @@ function sheetTrip(id) {
 <label class="field"><span>Trip</span><input type="text" name="title" value="${esc(t.title)}" maxlength="100" required></label>
 <div class="two"><label class="field"><span>Leave</span><input type="date" name="start" value="${esc(t.start || '')}"></label><label class="field"><span>Back</span><input type="date" name="end" value="${esc(t.end || '')}"></label></div>
 <label class="field"><span>Where</span><input type="text" name="where" value="${esc(t.where || '')}" maxlength="100"></label>
+<label class="field"><span>Budget</span><input type="text" name="budget" inputmode="decimal" value="${t.budget ? esc((t.budget / 100).toFixed(2)) : ''}" placeholder="$"></label>
 ${whoPick(t.who)}
 <div class="btns"><button type="submit" class="btn primary">Save</button>${delBtn(id)}</div></form>`);
 }
@@ -166,7 +219,7 @@ function drawPicker() {
  const types = LINKABLE.filter(k => of(k).length);
  $('pickt').innerHTML = `<button type="button" data-act="pick-type" data-id="" aria-pressed="${!tf}">All</button>` + types.map(k => `<button type="button" data-act="pick-type" data-id="${k}" aria-pressed="${tf === k}">${tName(k)}s</button>`).join('');
  const rs = [...R.values()].filter(r => LINKABLE.includes(r.type) && !ex.has(r.id) && (!tf || r.type === tf) && (!q || String(r.title || '').toLowerCase().includes(q))).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 40);
- $('picklist').innerHTML = rs.length ? rs.map(r => `<button type="button" class="pick ${tCls(r)}" data-act="pick-one" data-id="${r.id}"><span class="ic">${icon(tIcon(r.type))}</span><span><b>${esc(r.title || 'Untitled')}</b><small>${esc(tName(r.type))} · ${esc(subOf(r))}</small></span></button>`).join('') : '<p class="empty" style="margin-top:12px">Nothing matches.</p>';
+ $('picklist').innerHTML = rs.length ? rs.map(r => `<button type="button" class="pick ${tCls(r)}" data-act="pick-one" data-id="${r.id}"><span class="ic">${icon(tIcon(r.type))}</span><span><b>${esc(r.title || 'Untitled')}</b><small>${esc(recordName(r))} · ${esc(subOf(r))}</small></span></button>`).join('') : '<p class="empty" style="margin-top:12px">Nothing matches.</p>';
 }
 const closePicker = () => { $('picker').classList.remove('on'); pickCb = null; };
 
@@ -228,12 +281,12 @@ function buildIcs(o) {
   if (e.start) L.push('DTSTART:' + dt(e.date, e.start), 'DTEND:' + dt(e.date, e.end && e.end > e.start ? e.end : addMin(e.start, 60))); else L.push('DTSTART;VALUE=DATE:' + dt(e.date), 'DTEND;VALUE=DATE:' + dt(addDays(e.date, 1)));
   if (e.repeat && RR[e.repeat]) L.push('RRULE:' + RR[e.repeat] + (e.until ? ';UNTIL=' + dt(e.until) : ''));
   if (e.where) L.push('LOCATION:' + ie(e.where));
-  L.push('DESCRIPTION:' + ie([whoText(e.who), related(e).map(r => tName(r.type) + ': ' + r.title).join('\n'), e.notes].filter(Boolean).join('\n')));
+  L.push('DESCRIPTION:' + ie([whoText(e.who), related(e).map(r => recordName(r) + ': ' + r.title).join('\n'), e.notes].filter(Boolean).join('\n')));
   const a = e.alert === 'none' ? null : e.alert !== '' && e.alert != null ? e.alert : e.start ? o.ev : null;
   if (a && a !== 'none') L.push(...alarm(':-PT' + (+a) + 'M', e.title));
   L.push('END:VEVENT');
  }
- if (o.tasks) for (const k of openTasks()) if (k.due) allDay(k.id, k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
+ if (o.tasks) for (const k of openTasks()) if (k.waitDue || k.due) allDay(k.id, k.waitOn && k.waitDue ? k.waitDue : k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
  if (o.bills) for (const b of bills()) if (!b.paidFor && b.due) allDay(b.id, b.due, 'Pay ' + b.title + (b.amount ? ' ' + money(b.amount) : '') + (b.autopay ? ' (autopay)' : ''), '', ';RELATED=START:-PT15H', b.repeat && RR[b.repeat] ? RR[b.repeat] : '');
  if (o.routines) for (const r of routines()) if (r.next) allDay(r.id, r.next, r.title, 'Every ' + r.every + ' ' + r.unit + (r.area ? ' · ' + r.area : ''), ';RELATED=START:PT9H');
  for (const g of goals()) {
@@ -298,4 +351,4 @@ document.addEventListener('change', e => {
  if (e.target.name === 'kind' && f && f.dataset.form === 'list') f.dataset.chosen = '1';
 });
 // A new list called "Groceries" starts as a grocery list, unless its kind was chosen already.
-document.addEventListener('input', e => { const f = e.target.form; if (e.target.name === 'title' && f && f.dataset.form === 'list' && !U.sheet.id && !f.dataset.chosen) f.kind.value = groceryName(e.target.value) ? 'grocery' : 'check'; });
+document.addEventListener('input', e => { const f = e.target.form; if (e.target.name === 'title' && f && f.dataset.form === 'list' && !U.sheet.id && !U.sheet.shopping && !f.dataset.chosen) f.kind.value = groceryName(e.target.value) ? 'grocery' : 'check'; });
