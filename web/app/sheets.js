@@ -139,7 +139,7 @@ function drawTurns(a, el) {
 }
 // Whose turn it is now, with skipping it and giving it to someone else. These save at once.
 function turnNow(r) {
- const h = turnHolder(r), w = whoList(r.who), others = HOME.people.filter(p => !(w.length === 1 && w[0] === p.id));
+ const h = turnHolder(r), w = whoList(r.who), doing = w.length === 1 ? w[0] : h, others = HOME.people.filter(p => p.id !== doing);
  return `<div class="field" id="turn-now"><span>This turn</span><p class="note" style="margin:0">${esc(turnText(r))}</p><div class="minis"><button type="button" class="mini" data-act="turn-skip" data-id="${r.id}">Skip this turn</button></div><div class="minis" role="group" aria-label="Swap: give this turn to">${others.map(p => `<button type="button" class="mini" data-act="turn-give" data-id="${r.id}" data-q="${esc(p.id)}">${p.id === h ? 'Back to ' : 'Swap to '}${esc(pName(p.id))}</button>`).join('')}</div></div>`;
 }
 function sheetBill(id, preset) {

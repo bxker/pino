@@ -139,7 +139,7 @@ async function connect() {
  let db = null;
  try { db = await cu('db'); } catch (e) { db = null; }
  cu('assets').then(a => { ASSETS = a; });
- if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); render(); return; }
+ if (!db) { mode = 'local'; loadLocal(); loaded = homeLoaded = true; resolveMe(); repairTurns(); render(); return; }
  DB = db; mode = 'shared';
  loadTimer = setTimeout(() => { stale = true; render(); }, 10000);
  db.collection('items').onSnapshot(snap => {
@@ -149,12 +149,12 @@ async function connect() {
   }
   if (!snap.metadata.fromCache) { loaded = true; stale = false; clearTimeout(loadTimer); }
   else if (snap.size) loaded = true;
-  inferPeople(); resolveMe(); render();
+  inferPeople(); resolveMe(); repairTurns(); render();
  }, e => { clearTimeout(loadTimer); stale = true; loaded = true; if (e && e.code === 'revoked') mode = 'gone'; render(); });
  db.doc('home/settings').onSnapshot(s => {
   if (s.exists) { const d = s.data(); if (d && Array.isArray(d.people)) { HOME = JSON.parse(JSON.stringify(d)); homeSaved = true; if (typeof ACCOUNT !== 'undefined') ACCOUNT.named(HOME.name); } }
   if (!s.metadata.fromCache) homeLoaded = true;
-  inferPeople(); resolveMe(); render();
+  inferPeople(); resolveMe(); repairTurns(); render();
  }, () => { homeLoaded = true; });
  db.collection('log').where('day', '>=', addDays(today(), -60)).onSnapshot(snap => {
   for (const ch of snap.docChanges()) { if (ch.type === 'removed') LOGS.delete(ch.doc.id); else { const d = ch.doc.data(); const mine = LOGS.get(ch.doc.id); if (!mine || !ch.doc.metadata.hasPendingWrites) LOGS.set(ch.doc.id, { ...d, id: ch.doc.id }); } }
@@ -336,6 +336,18 @@ function turnsSaved(r, turns, who) {
  if (turns.length < 2) return { who: turns.length ? turns : who, turns: [], turnOf: '' };
  const w = whoList(r.who), cover = r.turnOf && turns.includes(r.turnOf) && w.length === 1;
  return cover ? { who: w, turns, turnOf: r.turnOf } : { who: [turnHolder({ turns, who: r.who })], turns, turnOf: '' };
+}
+// who has to name whose turn it is, or reminders go to the wrong people. It stops doing so when that
+// person leaves the household, or for jobs saved with turns and no one person in who. Each device
+// sets it right when it sees this; they all write the same value, so it settles at once.
+function repairTurns() {
+ if (!loaded || !homeLoaded || !homeSaved || readOnly) return;
+ for (const r of routines()) {
+  if (!takesTurns(r)) continue;
+  const o = turnOrder(r), raw = Array.isArray(r.who) ? r.who : [], w = raw.filter(id => person(id));
+  if (w.length === 1 && raw.length === 1 && (o.includes(w[0]) || o.includes(r.turnOf))) continue;
+  patch(r.id, { who: [turnHolder(r)], turnOf: '' }, false);
+ }
 }
 const moveIn = (list, id, dir) => { const a = list.slice(), i = a.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; };
 const turnName = id => id === me() && ME ? 'Your' : pName(id) + '’s';
