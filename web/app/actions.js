@@ -44,17 +44,17 @@ function stopWaiting(id) {
  toast(`Back in your tasks${ch.due ? ', due ' + dayLabel(ch.due) : ''}`, () => patch(id, prev, 'edited'));
 }
 function routineDone(id) {
- const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '' };
- const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? '. ' + turnName(turn.who[0]) + ' turn' : '';
- patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + '’s turn' : ''));
+ const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
+ const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? (turnYou(turn.who[0]) ? '. You’re next' : '. ' + pName(turn.who[0]) + ' is next') : '';
+ patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + ' is next' : ''));
  toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}${by}`, () => patch(id, prev, 'reopened'));
 }
-// Skip passes the turn on without doing the job; give hands this one turn to someone else.
+// Skip passes the turn on without doing the job; a swap trades this turn for the other person's next.
 function routineTurn(id, to) {
- const r = R.get(id); if (!takesTurns(r || {})) return; const prev = { who: r.who, turnOf: r.turnOf || '' };
+ const r = R.get(id); if (!takesTurns(r || {})) return; const prev = { who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
  const ch = to ? turnGive(r, to) : turnSkip(r); if (!ch.who) return;
- patch(id, ch, 'edited', to ? 'Gave the turn to ' + pName(to) : 'Skipped ' + pName(turnHolder(r)) + '’s turn');
- toast(to ? `${pName(to)} has this turn` : `${turnName(ch.who[0])} turn now`, () => patch(id, prev, 'edited', 'Undid the turn change'));
+ patch(id, ch, 'edited', to ? 'Swapped the turn with ' + pName(to) : 'Skipped ' + pName(turnHolder(r)) + '’s turn');
+ toast(to ? `${pName(ch.who[0])} has this turn now` : `${turnName(ch.who[0])} turn now`, () => patch(id, prev, 'edited', 'Undid the turn change'));
 }
 function billPaid(id) {
  const b = R.get(id); if (!b) return; const prev = { due: b.due, paidFor: b.paidFor, history: b.history };
