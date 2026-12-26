@@ -45,7 +45,8 @@ function snippet(s, words) {
 }
 function whereIs(r) {
  const inside = R.get(r.type === 'item' ? r.list : r.type === 'pack' ? r.trip : r.project), sub = subOf(r), name = recordName(r);
- return [name, sub !== name && sub, inside && 'in ' + inside.title, (r.type === 'item' || r.type === 'pack') && r.done && !isPlainList(inside) && 'done'].filter(Boolean).join(' · ');
+ const fo = r.type === 'page' && typeof folderOf === 'function' ? folderOf(r) : ''; // notes.js
+ return [name, sub !== name && sub, inside && 'in ' + inside.title, fo && 'in ' + pathText(fo), (r.type === 'item' || r.type === 'pack') && r.done && !isPlainList(inside) && 'done'].filter(Boolean).join(' · ');
 }
 const SEARCH_MAX = 50;
 function searchResults() {

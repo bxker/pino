@@ -118,3 +118,19 @@ main:has(.nx){max-width:96rem}
 .nx-bopen b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nx-bopen>span{display:block;font-size:13px;color:var(--ink2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nx-blink{order:2;flex:none;border:0;border-radius:8px;background:var(--brandbg);color:var(--brand);font-size:13px;font-weight:600;min-height:34px;padding:0 12px}
+
+/* search and the quick switcher */
+.nx-hbtns{display:inline-flex;gap:8px;align-items:center}
+.nx-swbtn{display:none}
+.nx-jump{margin-top:6px}
+.nx-scope{margin-top:12px}
+.nx-hits{list-style:none;margin:0;padding:0;background:var(--surf);border-radius:12px;overflow:hidden}
+.nx-hits li+li{border-top:1px solid var(--surf2)}
+.nx-srow{display:block;width:100%;text-align:start;border:0;background:none;padding:11px 14px}
+.nx-srow.on{background:var(--brandbg)}
+.nx-srow b{display:flex;align-items:center;gap:6px;font-size:16px}
+.nx-where{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--ink2);margin-top:1px}
+.nx-srow .snip{display:block;font-size:14px;color:var(--ink2);margin-top:4px}
+.nx mark,#qsw-out mark{background:color-mix(in srgb,var(--brand) 28%,transparent);color:inherit;border-radius:3px}
+#qsw-out{margin-top:12px}
+@media(min-width:860px){.nx-swbtn{display:inline-flex}}

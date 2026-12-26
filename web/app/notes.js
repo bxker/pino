@@ -179,7 +179,7 @@ function viewPages() {
   : `<span class="nx-wide">${esc(placeName(cur, all))}</span><span class="nx-narrow vh">${esc(n ? n.title || 'Untitled' : 'Notes')}</span>`;
  const f = where.at === 'list' && all.find(x => x.id === cur), path = f ? folderPath(cur, all) : [], up = path.length > 1 ? path[path.length - 2] : null;
  return `<div class="nx" data-at="${where.at}">
-<div class="nx-head">${where.at === 'list' ? `<button type="button" class="back nx-up" data-act="nplace" data-id="${esc(up ? up.id : '')}">‹ ${esc(up ? up.title : 'Notes')}</button>` : ''}<div class="headrow"><h1 id="screen-title" tabindex="-1" dir="auto">${title}</h1><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New note</button></div></div>
+<div class="nx-head">${where.at === 'list' ? `<button type="button" class="back nx-up" data-act="nplace" data-id="${esc(up ? up.id : '')}">‹ ${esc(up ? up.title : 'Notes')}</button>` : ''}<div class="headrow"><h1 id="screen-title" tabindex="-1" dir="auto">${title}</h1><span class="nx-hbtns"><button type="button" class="btn sm nx-swbtn" data-act="nswitch" aria-keyshortcuts="Control+O Meta+O" title="Jump to a note (${/Mac|iPhone|iPad/.test(window.navigator?.platform) ? '⌘' : 'Ctrl '}O)">${icon('search', 16)} Jump to</button><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New note</button></span></div></div>
 <aside class="nx-tree" aria-label="Folders">${notesTree(cur, all)}</aside>
 <section class="nx-list" aria-label="${esc(placeName(cur, all))}">${notesList(cur, all, n)}</section>
 <article class="nx-note">${where.at === 'note' ? noteView(n, cur, all) : '<p class="empty nx-pick">Pick a note, or start a new one.</p>'}</article></div>`;
@@ -192,18 +192,20 @@ function notesTree(cur, all) {
  const row = (id, name, ic, depth, kids) => `<li><div class="nx-frow d${depth}" data-ndrop="${esc(id)}"${!SMART[id] ? ` draggable="true" data-ndrag="${esc(id)}"` : ''}>${kids ? `<button type="button" class="nx-tw" data-act="nfold" data-id="${esc(id)}" aria-expanded="${open.has(id)}" aria-label="${open.has(id) ? 'Close' : 'Open'} ${esc(name)}">${icon('chevron', 14)}</button>` : '<span class="nx-tw"></span>'}<button type="button" class="nx-fb" data-act="nplace" data-id="${esc(id)}" aria-current="${cur === id && U.detail ? 'true' : 'false'}"><span class="nx-fi">${icon(ic, 19)}</span><span class="nx-fn" dir="auto">${esc(name)}</span><span class="nx-fc">${count(id)}</span></button></div></li>`;
  const branch = (pid, depth) => kidsOf(pid, all).map(f => { const ks = kidsOf(f.id, all).length; return row(f.id, f.title, 'folder', depth, ks) + (ks && open.has(f.id) ? branch(f.id, depth + 1) : ''); }).join('');
  const tags = new Map(); for (const p of [...pages(), ...attachedNotes()]) for (const t of tagsOf(p)) tags.set(t, (tags.get(t) || 0) + 1);
- return `${pinned.length ? `<h2 class="nx-sec">Pinned</h2><div class="nx-pins">${pinned.map(p => `<button type="button" class="nx-pin p${PAGE_ICONS.indexOf(p.icon || 'page') % 5}" data-act="open-rec" data-id="${p.id}"><span class="pi">${icon(p.icon || 'page', 18)}</span><b dir="auto">${esc(p.title || 'Untitled')}</b><small dir="auto">${esc(plainPreview(p)) || 'No text'}</small></button>`).join('')}</div>` : ''}
+ const nq = (U.nq || '').trim();
+ return `<div class="inline nx-find nx-jump"><label class="vh" for="nsearch">Search notes</label><input type="search" id="nsearch" enterkeyhint="search" autocomplete="off" placeholder="Search notes, or jump to one" value="${esc(U.nq || '')}"></div>
+<div id="nx-results" role="region" aria-live="polite" aria-label="Search results">${nq ? notesResults(nq) : ''}</div>
+<div id="nx-treebody"${nq ? ' hidden' : ''}>${pinned.length ? `<h2 class="nx-sec">Pinned</h2><div class="nx-pins">${pinned.map(p => `<button type="button" class="nx-pin p${PAGE_ICONS.indexOf(p.icon || 'page') % 5}" data-act="open-rec" data-id="${p.id}"><span class="pi">${icon(p.icon || 'page', 18)}</span><b dir="auto">${esc(p.title || 'Untitled')}</b><small dir="auto">${esc(plainPreview(p)) || 'No text'}</small></button>`).join('')}</div>` : ''}
 <h2 class="nx-sec">Folders</h2><ul class="nx-folders">${row('all', SMART.all[0], 'page', 0, 0)}${branch('', 0)}${row('attached', SMART.attached[0], 'link', 0, 0)}${all.length ? row('none', SMART.none[0], 'page', 0, 0) : ''}</ul>
 <button type="button" class="linkish nx-newf" data-act="folder-new">${icon('plus', 16)} New folder</button>
-${tags.size ? `<h2 class="nx-sec">Tags</h2><div class="ptags">${[...tags].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, c]) => `<button type="button" class="tagc" data-act="ptag-open" data-id="${esc(t)}" aria-pressed="${U.ptag === t}">#${esc(t)} <span>${c}</span></button>`).join('')}</div>` : ''}`;
+${tags.size ? `<h2 class="nx-sec">Tags</h2><div class="ptags">${[...tags].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, c]) => `<button type="button" class="tagc" data-act="ptag-open" data-id="${esc(t)}" aria-pressed="${U.ptag === t}">#${esc(t)} <span>${c}</span></button>`).join('')}</div>` : ''}</div>`;
 }
 
 function notesList(cur, all, open) {
  const f = all.find(x => x.id === cur), path = f ? folderPath(cur, all) : [];
- const tag = U.ptag || null, q = (U.pq || '').trim().toLowerCase();
- let shown = notesIn(cur, { tag, all });
- if (q) shown = shown.filter(p => (p.title + ' ' + (p.body || '')).toLowerCase().includes(q));
- shown = sortNotes(shown);
+ const tag = U.ptag || null, q = (U.pq || '').trim();
+ const hits = q ? searchNotes(q, notesIn(cur, { tag, all })) : null, snips = new Map(hits ? hits.map(h => [h.p.id, h.snip]) : []);
+ const shown = hits ? hits.map(h => h.p) : sortNotes(notesIn(cur, { tag, all }));
  const kids = f ? kidsOf(cur, all) : [];
  const canAdd = f && path.length < FOLDER_DEPTH;
  const meta = p => { const bits = []; if (p.attached) bits.push(`${icon(p.icon, 13)} ${esc(recordName(p))}`); else if (cur !== p.folder && folderOf(p, all)) bits.push(`${icon('folder', 13)} ${esc(pathText(folderOf(p, all), all))}`); const ts = tagsOf(p).slice(0, 2); if (ts.length) bits.push(ts.map(t => '#' + esc(t)).join(' ')); return bits.length ? `<span class="nf">${bits.join(' · ')}</span>` : ''; };
@@ -213,8 +215,8 @@ function notesList(cur, all, open) {
  if (!shown.length) list = `<p class="empty" style="margin-top:16px">${q || tag ? 'No notes match.' : cur === 'attached' ? 'Notes you write on tasks, events, bills and projects show up here.' : cur === 'all' ? 'No notes yet. Tap New note to start one.' : kids.length ? 'No notes here yet, only folders.' : 'This folder is empty.'}</p>`;
  else if (U.pview === 'grid') list = `<div class="pages">${shown.map(p => `<button type="button" class="pcard ${p.attached ? tCls(p) : 'p' + PAGE_ICONS.indexOf(p.icon || 'page') % 5}" data-act="${act(p)}" data-id="${p.id}"${drag(p)}><span class="pi">${icon(p.icon || 'page')}</span><span class="tn" dir="auto">${p.pinned ? '★ ' : ''}${esc(p.title || 'Untitled')}</span><span class="nb" dir="auto">${p.attached ? esc(recordName(p)) + ' · ' : ''}${esc(plainPreview(p))}</span></button>`).join('')}</div>`;
  else {
-  const groups = []; for (const p of shown) { const g = dateGroup(p); const last = groups[groups.length - 1]; if (last && last[0] === g) last[1].push(p); else groups.push([g, [p]]); }
-  list = groups.map(([g, rows]) => `<h3 class="ngroup">${esc(g)}</h3><ul class="nlist">${rows.map(p => `<li><button type="button" class="nrow" data-act="${act(p)}" data-id="${p.id}"${drag(p)}${open && open.id === p.id ? ' aria-current="true"' : ''}><span class="nt" dir="auto">${p.pinned ? icon('star', 14) + ' ' : ''}${esc(p.title || 'Untitled')}</span><span class="nm"><b>${esc(whenText(p))}</b> <span dir="auto">${esc(plainPreview(p)) || 'No additional text'}</span></span>${meta(p)}</button></li>`).join('')}</ul>`).join('');
+  const groups = []; for (const p of shown) { const g = hits ? 'Best matches' : dateGroup(p); const last = groups[groups.length - 1]; if (last && last[0] === g) last[1].push(p); else groups.push([g, [p]]); }
+  list = groups.map(([g, rows]) => `<h3 class="ngroup">${esc(g)}</h3><ul class="nlist">${rows.map(p => `<li><button type="button" class="nrow" data-act="${act(p)}" data-id="${p.id}"${drag(p)}${open && open.id === p.id ? ' aria-current="true"' : ''}><span class="nt" dir="auto">${p.pinned ? icon('star', 14) + ' ' : ''}${esc(p.title || 'Untitled')}</span><span class="nm"><b>${esc(whenText(p))}</b> <span dir="auto">${snips.get(p.id) || esc(plainPreview(p)) || 'No additional text'}</span></span>${meta(p)}</button></li>`).join('')}</ul>`).join('');
  }
  return `<div class="nx-lhead"><h2 dir="auto">${esc(placeName(cur, all))}${tag ? ` <small>#${esc(tag)}</small>` : ''}</h2>${f ? `<button type="button" class="linkish" data-act="folder-edit" data-id="${esc(cur)}">Edit folder</button>` : ''}</div>
 ${path.length > 1 ? `<p class="nx-crumbs">${path.map(x => esc(x.title)).join(' / ')}</p>` : ''}
@@ -285,6 +287,80 @@ function linkMention(srcId, targetId) {
  return true;
 }
 
+/* ---------- search, on the device ---------- */
+// Notes' words, folded like search.js does, worked out once and kept until something changes. It
+// lives in memory only: nothing readable is written to the device or sent anywhere.
+let nIdx = null, nKey = '';
+function notesIndex() {
+ const key = RGEN + ':' + R.size; if (nIdx && nKey === key) return nIdx;
+ const m = new Map();
+ for (const p of [...pages(), ...attachedNotes()]) {
+  const text = wikiText(p.body), plain = plainText(text);
+  m.set(p.id, { t: foldText(p.title || ''), h: foldText(plainText(text.split('\n').filter(l => /^#{1,6} /.test(l)).join(' '))), b: foldText(plain), plain, tags: tagsOf(p) });
+ }
+ nIdx = m; nKey = key; return m;
+}
+// Every word has to be there; #word asks for that tag. Best first: the title starts with it, the
+// title has it, a heading has it, then the text; pinned before others, newer before older.
+function searchNotes(q, among = [...pages(), ...attachedNotes()]) {
+ const all = foldText(q).split(/\s+/).filter(Boolean), tags = all.filter(w => w.startsWith('#') && w.length > 1).map(w => w.slice(1)), words = all.filter(w => !w.startsWith('#'));
+ if (!words.length && !tags.length) return [];
+ const idx = notesIndex(), out = [];
+ for (const p of among) {
+  const e = idx.get(p.id) || { t: foldText(p.title || ''), h: '', b: foldText(plainText(wikiText(p.body))), plain: plainText(wikiText(p.body)), tags: tagsOf(p) };
+  if (!tags.every(t => e.tags.includes(t))) continue;
+  if (!words.every(w => e.t.includes(w) || e.b.includes(w))) continue;
+  const inTitle = words.length && words.every(w => e.t.includes(w));
+  const rank = !words.length ? 4 : e.t.startsWith(words[0]) && inTitle ? 0 : inTitle ? 1 : words.some(w => e.t.includes(w)) ? 2 : words.some(w => e.h.includes(w)) ? 3 : 4;
+  out.push({ p, rank: rank - (p.pinned ? 0.5 : 0), inTitle, snip: inTitle || !words.length ? '' : snippet(e.plain, words) });
+ }
+ return out.sort((a, b) => a.rank - b.rank || (b.p.updatedAt || 0) - (a.p.updatedAt || 0));
+}
+const hitAct = p => p.attached ? 'context-note' : 'open-rec';
+const hitWhere = p => p.attached ? recordName(p) : folderOf(p) ? pathText(folderOf(p)) : 'Notes';
+function notesResults(q) {
+ const found = searchNotes(q), words = foldText(q).split(/\s+/).filter(w => w && !w.startsWith('#'));
+ const jump = found.filter(h => h.inTitle).slice(0, 6), text = found.filter(h => !h.inTitle);
+ const row = h => `<li><button type="button" class="nx-srow" data-act="${hitAct(h.p)}" data-id="${h.p.id}"><b dir="auto">${markWords(h.p.title || 'Untitled', words)}</b><span class="nx-where">${icon(h.p.attached ? h.p.icon : folderOf(h.p) ? 'folder' : 'page', 13)} ${esc(hitWhere(h.p))}</span>${h.snip ? `<span class="snip" dir="auto">${h.snip}</span>` : ''}</button></li>`;
+ const exact = found.some(h => foldText(h.p.title || '') === foldText(q.trim()));
+ return `<div class="seg nx-scope" role="group" aria-label="Search in"><button type="button" aria-pressed="true">Notes</button><button type="button" aria-pressed="false" data-act="nsearch-all">All of Vesta</button></div>
+${jump.length ? `<h2 class="nx-sec">Jump to</h2><ul class="nx-hits">${jump.map(row).join('')}</ul>` : ''}
+${text.length ? `<h2 class="nx-sec">In the text · ${text.length}</h2><ul class="nx-hits">${text.slice(0, 40).map(row).join('')}</ul>` : ''}
+${!found.length ? `<p class="empty" style="margin-top:14px">No notes match “${esc(q)}”.</p>` : ''}
+${!exact && words.length ? `<button type="button" class="linkish nx-newf" data-act="new-page" data-q="${esc(q.trim().slice(0, 120))}">${icon('plus', 16)} New note “${esc(q.trim().slice(0, 60))}”</button>` : ''}`;
+}
+// The quick switcher (Ctrl or ⌘ O, as in Obsidian): type part of a note's name to open it.
+function openSwitcher() {
+ U.sheet = { kind: 'switcher' }; U.qsw = ''; U.qswAt = 0;
+ openSheet(`${shead('Jump to a note')}<div class="inline"><label class="vh" for="qsw">Note name</label><input type="text" id="qsw" autocomplete="off" enterkeyhint="go" placeholder="Type part of a note’s name" aria-controls="qsw-out"></div><ul class="nx-hits" id="qsw-out" role="listbox" aria-label="Notes">${switcherRows()}</ul>`);
+}
+function switcherHits() {
+ const q = (U.qsw || '').trim();
+ return q ? searchNotes(q).slice(0, 8).map(h => h.p) : sortNotes(pages(), 'edited').slice(0, 8);
+}
+function switcherRows() {
+ const q = (U.qsw || '').trim(), words = foldText(q).split(/\s+/).filter(Boolean), hs = switcherHits();
+ if (!hs.length) return q ? `<li><button type="button" class="nx-srow on" data-act="new-page" data-q="${esc(q.slice(0, 120))}"><b>${icon('plus', 15)} New note “${esc(q.slice(0, 60))}”</b></button></li>` : '<li class="note">No notes yet.</li>';
+ return hs.map((p, i) => `<li><button type="button" role="option" aria-selected="${i === U.qswAt}" class="nx-srow${i === U.qswAt ? ' on' : ''}" data-act="${hitAct(p)}" data-id="${p.id}"><b dir="auto">${markWords(p.title || 'Untitled', words)}</b><span class="nx-where">${esc(hitWhere(p))}</span></button></li>`).join('');
+}
+document.addEventListener('input', e => {
+ const t = e.target;
+ if (t.id === 'nsearch') { U.nq = t.value; const q = t.value.trim(), out = $('nx-results'), body = $('nx-treebody'); if (out) out.innerHTML = q ? notesResults(q) : ''; if (body) body.hidden = !!q; }
+ else if (t.id === 'qsw') { U.qsw = t.value; U.qswAt = 0; $('qsw-out').innerHTML = switcherRows(); }
+});
+document.addEventListener('keydown', e => {
+ if (e.target.id === 'qsw') {
+  const n = switcherHits().length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { U.qswAt = (U.qswAt + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; $('qsw-out').innerHTML = switcherRows(); } }
+  else if (e.key === 'Enter') { e.preventDefault(); const b = $('qsw-out').querySelector('.on'); if (b) b.click(); }
+  return;
+ }
+ if (e.target.id === 'nsearch' && e.key === 'Enter') { e.preventDefault(); const b = $('nx-results') && $('nx-results').querySelector('.nx-srow'); if (b) b.click(); return; }
+ if (e.defaultPrevented || !e.key || e.key.toLowerCase() !== 'o' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+ if ($('sheet').classList.contains('on') || $('picker').classList.contains('on')) return;
+ e.preventDefault(); openSwitcher();
+});
+
 /* ---------- sheets ---------- */
 // One list of every folder, indented, to pick where something goes.
 function folderPicker(act, id, here, ok) {
@@ -342,17 +418,19 @@ function deleteFolder(id) {
  const moved = inIt.length + kids.length;
  toast(`Deleted “${f.title}”` + (moved ? `. What was in it is in ${up ? pathText(up) : 'Notes'} now.` : ''), () => { put(f, 'restored'); kids.forEach(k => patch(k.id, { parent: id }, false)); inIt.forEach(p => patch(p.id, { folder: id }, false)); });
 }
-function newNote() {
- closeSheet();
+function newNote(title = '') {
+ closeSheet(); U.nq = '';
  const all = folders(), cur = U.pfolder;
  const fo = all.some(f => f.id === cur) ? cur : '';
  U.ptag = null; U.pq = '';
  if (!fo && cur !== 'all') U.pfolder = 'all';
- const p = put({ id: uid('pg'), type: 'page', title: '', body: '', icon: 'page', folder: fo, createdAt: Date.now(), links: [] }, 'added');
- go('pages', p.id); setTimeout(() => { const t = $('ptitle'); if (t) t.focus(); }, 50);
+ const p = put({ id: uid('pg'), type: 'page', title: String(title).slice(0, 120), body: '', icon: 'page', folder: fo, createdAt: Date.now(), links: [] }, 'added');
+ go('pages', p.id); setTimeout(() => { const t = title ? document.querySelector('#ed-page-' + p.id) : $('ptitle'); if (t) t.focus(); }, 50);
 }
 const NOTES_ACT = {
- 'new-page': () => newNote(),
+ 'new-page': el => newNote(el.dataset.q || ''),
+ nswitch: () => openSwitcher(),
+ 'nsearch-all': () => { const q = (U.nq || '').trim(); U.nq = ''; U.sq = q; go('search'); },
  nplace: (el, id) => { U.ptag = null; U.pq = ''; go('pages', id || undefined); },
  nfold: (el, id) => { const s = new Set(NOTES_UI.open); if (s.has(id)) s.delete(id); else s.add(id); NOTES_UI.open = [...s]; saveNotesUi(); render(); },
  pfolder: (el, id) => NOTES_ACT.nplace(el, id),

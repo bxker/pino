@@ -8,7 +8,7 @@ const same = (x, y, m) => assert.deepEqual(JSON.parse(JSON.stringify(x)), y, m);
 function app() {
  const a = load(['core.js', 'editor.js', 'views1.js', 'views2.js', 'notes.js', 'search.js', 'sheets.js', 'actions.js'],
   ['viewPages', 'act', 'folders', 'folderOf', 'folderPath', 'parentOf', 'canNest', 'nestFolder', 'moveNote', 'deleteFolder',
-   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'icon', 'mdInline', 'backlinks', 'plainText', 'setDB: d => { DB = d; }'],
+   'migrateFolders', 'notesIn', 'sortNotes', 'notesAt', 'NOTES_FORM', 'NOTES_UI', 'HOME_', 'pages', 'icon', 'mdInline', 'backlinks', 'plainText', 'searchNotes', 'switcherRows', 'setDB: d => { DB = d; }'],
   'function viewSearch() { return ""; } window.scrollTo = () => {}; const HOME_ = () => HOME;');
  a.setHome({ name: 'Our home', people: [{ id: 'ana', name: 'Ana', c: 1 }] });
  a.setMe('ana');
@@ -251,4 +251,49 @@ test('Text can’t fake the editor’s placeholders, and mentions skip short or 
  const html = a.viewPages();
  assert.doesNotMatch(html, /Mentioned without a link/);
  assert.match(html, /comes up in more than 30 notes/);
+});
+
+test('Notes search ranks titles first, finds words in the text with a snippet, and #word asks for a tag', () => {
+ const a = app();
+ a.folder('h', 'Household');
+ a.note('f1', 'Filters for the fridge', { folder: 'h', updatedAt: 1 });
+ a.note('f2', 'Furnace filter size', { folder: 'h', updatedAt: 2 });
+ a.note('dw', 'Dishwasher', { body: '# Filter upkeep\nClean it every month #warranty', updatedAt: 3 });
+ a.note('pool', 'Pool opening', { body: 'Backwash the sand filtér first', updatedAt: 4 });
+ a.add('task', 't1', 'Call the plumber', { notes: 'Ask about the filter' });
+ const ids = q => a.searchNotes(q).map(h => h.p.id);
+ same(ids('filter').slice(0, 2), ['f1', 'f2'], 'the title starts with it, then has it');
+ same(ids('filter').slice(2, 3), ['dw'], 'a heading or the text after');
+ assert.ok(ids('filter').includes('pool'), 'accents fold');
+ assert.ok(ids('filter').includes('t1'), 'notes on tasks count too');
+ same(ids('filter #warranty'), ['dw']);
+ same(ids('#warranty'), ['dw']);
+ same(ids('fridge size'), []);
+ assert.match(a.searchNotes('month')[0].snip, /<mark>month<\/mark>/);
+ // The Notes screen: jump to titles, then matches in the text, and a way to make the note.
+ a.U.view = 'pages'; a.U.detail = null; a.U.nq = 'filter';
+ const html = a.viewPages();
+ assert.match(html, /Jump to<\/h2>/);
+ assert.match(html, /In the text · 3<\/h2>/);
+ assert.match(html, /data-act="new-page" data-q="filter"/);
+ assert.match(html, /id="nx-treebody" hidden/);
+ // A folder's search stays in that folder.
+ a.U.nq = ''; a.U.detail = 'h'; a.U.pq = 'size';
+ const list = a.viewPages();
+ assert.match(list, /data-id="f2"/);
+ assert.doesNotMatch(list, /data-act="open-rec" data-id="f1"/);
+});
+
+test('The quick switcher lists recent notes, then matches, and offers a new note when nothing fits', () => {
+ const a = app();
+ a.note('a1', 'Alpha', { updatedAt: 1 }); a.note('b1', 'Beta', { updatedAt: 2 });
+ a.U.qsw = ''; a.U.qswAt = 0;
+ assert.match(a.switcherRows(), /data-id="b1"[\s\S]*data-id="a1"/);
+ a.U.qsw = 'alp';
+ assert.match(a.switcherRows(), /data-id="a1"/);
+ assert.doesNotMatch(a.switcherRows(), /data-id="b1"/);
+ a.U.qsw = 'Gamma';
+ assert.match(a.switcherRows(), /data-act="new-page" data-q="Gamma"/);
+ a.click('new-page', undefined, 'Gamma');
+ assert.ok(a.pages().some(p => p.title === 'Gamma'));
 });
