@@ -309,6 +309,38 @@ function taskNext(k) {
  while (stepDate(base, i * n, k.unit) <= after) i++;
  return stepDate(base, i * n, k.unit);
 }
+/* ================= house jobs that take turns ================= */
+// turns is the order people take a job in; who is whoever has it now. turnOf is set only while
+// someone covers another person's turn, so the order carries on from that person afterwards.
+// People taken off the household drop out of the order here, wherever it is read.
+const turnOrder = r => [...new Set(Array.isArray(r && r.turns) ? r.turns : [])].filter(id => typeof id === 'string' && person(id));
+const takesTurns = r => turnOrder(r).length > 1;
+function turnHolder(r) {
+ const o = turnOrder(r); if (!o.length) return '';
+ if (r.turnOf && o.includes(r.turnOf)) return r.turnOf;
+ const w = Array.isArray(r.who) ? r.who.filter(id => o.includes(id)) : [];
+ return w[0] || o[0];
+}
+const turnAfter = (r, id) => { const o = turnOrder(r); return o.length ? o[(o.indexOf(id) + 1) % o.length] : ''; };
+const turnDone = r => takesTurns(r) ? { who: [turnAfter(r, turnHolder(r))], turnOf: '' } : {};
+const turnSkip = turnDone;
+function turnGive(r, id) {
+ if (!takesTurns(r) || !person(id)) return {};
+ const h = turnHolder(r);
+ return { who: [id], turnOf: id === h ? '' : h };
+}
+// What a saved job keeps from its sheet: with an order of two or more, the turn stays with whoever
+// has it if they're still in the order (a cover too), else the first in the new order.
+function turnsSaved(r, turns, who) {
+ turns = turnOrder({ turns });
+ if (turns.length < 2) return { who: turns.length ? turns : who, turns: [], turnOf: '' };
+ const w = whoList(r.who), cover = r.turnOf && turns.includes(r.turnOf) && w.length === 1;
+ return cover ? { who: w, turns, turnOf: r.turnOf } : { who: [turnHolder({ turns, who: r.who })], turns, turnOf: '' };
+}
+const moveIn = (list, id, dir) => { const a = list.slice(), i = a.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; };
+const turnName = id => id === me() && ME ? 'Your' : pName(id) + '’s';
+const turnText = r => { const h = turnHolder(r), n = turnAfter(r, h), w = whoList(r.who); return turnName(h) + ' turn' + (w.length === 1 && w[0] !== h ? ', ' + (w[0] === me() && ME ? 'you’re' : pName(w[0]) + ' is') + ' covering' : '') + ' · then ' + (n === me() && ME ? 'you' : pName(n)); };
+
 const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === 'quarterly' ? addMonths(due, 3) : rep === 'yearly' ? addMonths(due, 12) : rep === 'biweekly' ? addDays(due, 14) : rep === 'weekly' ? addDays(due, 7) : '';
 
 /* ================= ui state ================= */
