@@ -49,10 +49,10 @@ function stopWaiting(id) {
  toast(`Back in your tasks${ch.due ? ', due ' + dayLabel(ch.due) : ''}`, () => patch(id, prev, 'edited'));
 }
 function routineDone(id) {
- const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '' };
- const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? '. ' + turnName(turn.who[0]) + ' turn' : '';
- patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + '’s turn' : ''));
- // one award per job per day, the household's: a second tick that day, from any phone, earns nothing
+ const r = R.get(id); if (!r) return; const prev = { next: r.next, lastDone: r.lastDone, lastBy: r.lastBy, history: r.history, who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
+ const next = stepDate(today(), +r.every || 1, r.unit || 'months'), turn = turnDone(r), by = turn.who ? (turnYou(turn.who[0]) ? '. You’re next' : '. ' + pName(turn.who[0]) + ' is next') : '';
+ patch(id, { next, lastDone: today(), lastBy: me(), history: [...(r.history || []), { d: today(), by: me() }].slice(-12), ...turn }, 'done', 'Next ' + shortDate(next) + (turn.who ? ' · ' + pName(turn.who[0]) + ' is next' : ''));
+ // one award per job per day, the household's, to whoever ticked it: a second tick that day, from any phone, earns nothing
  const occ = homeDay(), a = credit('routine', r, occ, effortPts(r));
  toast(`Done. Next ${r.title.toLowerCase()} is ${shortDate(next)}${by}${pointsNote(a)}`, () => { patch(id, prev, 'reopened'); uncredit('routine', r, occ); });
 }
@@ -62,12 +62,12 @@ function goalMoved(g, was, now) {
  if (was === 'Done' && now !== 'Done') uncredit('goal', g, 'done');
  return null;
 }
-// Skip passes the turn on without doing the job; give hands this one turn to someone else.
+// Skip passes the turn on without doing the job; a swap trades this turn for the other person's next.
 function routineTurn(id, to) {
- const r = R.get(id); if (!takesTurns(r || {})) return; const prev = { who: r.who, turnOf: r.turnOf || '' };
+ const r = R.get(id); if (!takesTurns(r || {})) return; const prev = { who: r.who, turnOf: r.turnOf || '', trades: r.trades || [] };
  const ch = to ? turnGive(r, to) : turnSkip(r); if (!ch.who) return;
- patch(id, ch, 'edited', to ? 'Gave the turn to ' + pName(to) : 'Skipped ' + pName(turnHolder(r)) + '’s turn');
- toast(to ? `${pName(to)} has this turn` : `${turnName(ch.who[0])} turn now`, () => patch(id, prev, 'edited', 'Undid the turn change'));
+ patch(id, ch, 'edited', to ? 'Swapped the turn with ' + pName(to) : 'Skipped ' + pName(turnHolder(r)) + '’s turn');
+ toast(to ? `${pName(ch.who[0])} has this turn now` : `${turnName(ch.who[0])} turn now`, () => patch(id, prev, 'edited', 'Undid the turn change'));
 }
 function billPaid(id) {
  const b = R.get(id); if (!b) return; const prev = { due: b.due, paidFor: b.paidFor, history: b.history };
@@ -119,8 +119,11 @@ function act(a, el) {
   /* tasks */
   case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
-  case 'task-snooze': { const k = R.get(id); if (k) { const d = addDays(today(), +el.dataset.n); patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); } break; }
-  case 'wait-stop': stopWaiting(id); if (U.sheet && U.sheet.id === id) closeSheet(); break;
+  case 'task-snooze': { const k = R.get(id); if (!k) break; const d = addDays(today(), +el.dataset.n);
+   // a waiting task is late by its own due date, so that is the date these buttons move
+   if (waitLate(k)) { patch(id, { waitDue: d }, 'snoozed', 'due date to ' + shortDate(d)); toast('Due date moved to ' + dayLabel(d), () => patch(id, { waitDue: k.waitDue }, 'snoozed')); break; }
+   patch(id, { due: d }, 'snoozed', 'to ' + shortDate(d)); toast('Moved to ' + dayLabel(d), () => patch(id, { due: k.due }, 'snoozed')); break; }
+  case 'wait-stop': { stopWaiting(id); const box = $('wait-box'), k = R.get(id); if (box && k && U.sheet && U.sheet.id === id) { box.outerHTML = waitField(k); const f = $('wait-box'); if (f && f.querySelector('summary')) f.querySelector('summary').focus(); } break; }
   case 'task-proj': U.taskProject = id; render(); break;
   /* lists */
   case 'open-list': U.listId = id; saveUi(); closeSheet(); if (U.view !== 'lists') go('lists'); else render(); break;
@@ -238,6 +241,7 @@ document.addEventListener('input', e => {
  else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; render(); }
  else if (t.dataset && t.dataset.input === 'pfolder-move') { const fo = t.value; const p = R.get(t.dataset.id); if (p && (p.folder || '') !== fo) { patch(p.id, { folder: fo }, false); toast(fo ? 'Moved to ' + ((HOME.folders || []).find(x => x.id === fo) || {}).name : 'Moved to Notes'); } }
  else if (t.name === 'progress' && $('pout')) $('pout').textContent = t.value + '%';
+ else if ((t.name === 'due' || t.name === 'waitUntil' || t.name === 'waitOn') && $('wait-warn') && t.form) { const f = t.form, w = f.waitOn && f.waitOn.value.trim() ? waitWarn(f.due.value, f.waitUntil.value) : ''; $('wait-warn').textContent = w; $('wait-warn').hidden = !w; }
 });
 document.addEventListener('change', async e => {
  const t = e.target;

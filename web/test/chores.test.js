@@ -87,8 +87,12 @@ test('picking up an unassigned job gives it to you and earns nothing', () => {
   assert.deepEqual(plain(a.R.get('rt_bins').who), ['ben']);
   a.act('turn-give', { dataset: { id: 'rt_bins', q: 'ana' } });
   assert.deepEqual(plain([a.R.get('rt_bins').who, a.R.get('rt_bins').turnOf]), [['ana'], 'ben']);
-  assert.match(text(a.choreCard(a.R.get('rt_bins'))), /Your turn, Ana is covering · then Ana/);
+  assert.match(text(a.choreCard(a.R.get('rt_bins'))), /Ana is doing your turn, swapped · then you in place of Ana/);
   assert.equal(a.weekPoints(a.thisWeek()), 0);
+  // after the trade, the points go to whoever actually did the chore
+  a.setMe('ana'); a.routineDone('rt_bins');
+  assert.deepEqual(plain(a.awardsIn(a.thisWeek()).map(x => [x.title, x.pts, x.by])), [['Bins', 2, 'ana']]);
+  assert.deepEqual(plain(a.R.get('rt_bins').who), ['ben']); // Ben does Ana's next turn, as traded
 });
 
 test('a 2-point chore, a task, a habit check-in and the Sunday reset make 5, and each is explained', () => {

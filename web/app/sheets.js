@@ -53,8 +53,10 @@ ${notesField(k.notes)}
 // Waiting on someone outside the household: the task leaves the open ones until the follow-up date.
 function waitField(k) {
  const on = !!k.waitOn && !k.done;
- return `<details class="more wait"${on ? ' open' : ''}><summary>${on ? 'Waiting on ' + esc(k.waitOn) : 'Waiting on someone?'}</summary>
+ const warn = on ? waitWarn(k.waitDue, k.due) : '';
+ return `<details class="more wait" id="wait-box"${on ? ' open' : ''}><summary>${on ? 'Waiting on ' + esc(k.waitOn) : 'Waiting on someone?'}</summary>
 <div class="two"><label class="field"><span>Waiting on</span><input type="text" name="waitOn" value="${esc(on ? k.waitOn : '')}" maxlength="60" placeholder="The plumber, Bob’s Roofing…"></label><label class="field"><span>Follow up on</span><input type="date" name="waitUntil" value="${esc(on ? k.due : addDays(today(), 7))}"></label></div>
+<p class="note late" id="wait-warn" style="margin-top:6px"${warn ? '' : ' hidden'}>${esc(warn)}</p>
 <p class="note" style="margin-top:6px">${on ? `It comes back with “Follow up with ${esc(k.waitOn)}” on that date.` : 'It leaves your open tasks and comes back on the follow-up date.'}</p>${on ? `<div class="minis"><button type="button" class="mini" data-act="wait-stop" data-id="${k.id}">Stop waiting</button></div>` : ''}</details>`;
 }
 function sheetGoal(id) {
@@ -147,10 +149,10 @@ function drawTurns(a, el) {
  const back = box.querySelector(`[data-act="${a}"][data-id="${CSS.escape(id)}"]${a === 'turn-move' ? `[data-q="${el.dataset.q}"]` : ''}:not([disabled])`) || box.querySelector(`[data-act="turn-in"][data-id="${CSS.escape(id)}"]`);
  if (back) back.focus();
 }
-// Whose turn it is now, with skipping it and giving it to someone else. These save at once.
+// Whose turn it is now, with skipping it and swapping it. These save at once.
 function turnNow(r) {
- const h = turnHolder(r), w = whoList(r.who), others = HOME.people.filter(p => !(w.length === 1 && w[0] === p.id));
- return `<div class="field" id="turn-now"><span>This turn</span><p class="note" style="margin:0">${esc(turnText(r))}</p><div class="minis"><button type="button" class="mini" data-act="turn-skip" data-id="${r.id}">Skip this turn</button></div><div class="minis" role="group" aria-label="Swap: give this turn to">${others.map(p => `<button type="button" class="mini" data-act="turn-give" data-id="${r.id}" data-q="${esc(p.id)}">${p.id === h ? 'Back to ' : 'Swap to '}${esc(pName(p.id))}</button>`).join('')}</div></div>`;
+ const doing = turnDoer(r), open = turnOpen(r), others = turnOrder(r).filter(id => id !== doing);
+ return `<div class="field" id="turn-now"><span>This turn</span><p class="note" style="margin:0">${esc(turnText(r))}</p><div class="minis"><button type="button" class="mini" data-act="turn-skip" data-id="${r.id}">Skip this turn</button></div><div class="minis" role="group" aria-label="Swap this turn: they do it now, and you do their next one">${others.map(id => `<button type="button" class="mini" data-act="turn-give" data-id="${r.id}" data-q="${esc(id)}">${open && id === open.a ? 'Swap back to ' : 'Swap with '}${esc(pName(id))}</button>`).join('')}</div></div>`;
 }
 function sheetBill(id, preset) {
  const b = id ? R.get(id) : { title: preset || '', amount: 0, due: '', repeat: 'monthly', autopay: false, who: [], notes: '', links: [] };
@@ -268,7 +270,7 @@ function buildIcs(o) {
   if (a && a !== 'none') L.push(...alarm(':-PT' + (+a) + 'M', e.title));
   L.push('END:VEVENT');
  }
- if (o.tasks) for (const k of openTasks()) if (k.due) allDay(k.id, k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
+ if (o.tasks) for (const k of openTasks()) if (k.waitDue || k.due) allDay(k.id, k.waitOn && k.waitDue ? k.waitDue : k.due, 'To do: ' + k.title, whoText(k.who) + (k.project && R.get(k.project) ? '\nProject: ' + R.get(k.project).title : ''), ';RELATED=START:PT9H', k.every ? `FREQ=${{ days: 'DAILY', weeks: 'WEEKLY', months: 'MONTHLY', years: 'YEARLY' }[k.unit]};INTERVAL=${k.every}` : '');
  if (o.bills) for (const b of bills()) if (!b.paidFor && b.due) allDay(b.id, b.due, 'Pay ' + b.title + (b.amount ? ' ' + money(b.amount) : '') + (b.autopay ? ' (autopay)' : ''), '', ';RELATED=START:-PT15H', b.repeat && RR[b.repeat] ? RR[b.repeat] : '');
  if (o.routines) for (const r of routines()) if (r.next) allDay(r.id, r.next, r.title, 'Every ' + r.every + ' ' + r.unit + (r.area ? ' · ' + r.area : ''), ';RELATED=START:PT9H');
  for (const g of goals()) {

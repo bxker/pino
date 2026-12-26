@@ -2,15 +2,15 @@
 'use strict';
 const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
 
-const el = () => ({ style: {}, classList: { add() {}, remove() {}, contains: () => false }, querySelector: () => null, querySelectorAll: () => [], focus() {} });
+const el = () => ({ style: {}, classList: { add() {}, remove() {}, contains: () => false }, querySelector: () => null, querySelectorAll: () => [], focus() {}, childNodes: [], children: [] });
 
 // before: code that runs first, such as stubs for functions in files not loaded.
 module.exports = function load(files, names, before = '') {
-  const store = new Map();
+  const store = new Map(), els = {}, on = {};
   const ctx = vm.createContext({
     VESTA: {},
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
-    document: { documentElement: { setAttribute() {}, removeAttribute() {} }, getElementById: () => el(), addEventListener() {}, contains: () => false, body: { style: {} } },
+    document: { documentElement: { setAttribute() {}, removeAttribute() {} }, getElementById: id => els[id] || el(), addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); }, contains: () => false, body: { style: {} } },
     window: { addEventListener() {} },
     location: { hash: '' },
     setTimeout: () => 0, clearTimeout() {}, CSS: { escape: s => s },
@@ -18,5 +18,7 @@ module.exports = function load(files, names, before = '') {
   });
   const code = before + '\n' + files.map(f => fs.readFileSync(path.join(__dirname, '../app', f), 'utf8')).join('\n');
   // HOME and ME are `let`s, so the test changes them through these.
-  return vm.runInContext(code + `\n({ ${names.join(', ')}, setHome: h => { HOME = h; }, setMe: id => { ME = id; }, R, undo: () => undoFn && undoFn() })`, ctx);
+  // els: elements the test puts in place by id; fire: send an event to the page's listeners.
+  const app = vm.runInContext(code + `\n({ ${names.join(', ')}, setHome: h => { HOME = h; }, setMe: id => { ME = id; }, R, U, undo: () => undoFn && undoFn(), setLoaded: () => { loaded = homeLoaded = homeSaved = true; } })`, ctx);
+  return Object.assign(app, { els, fire: (t, e) => (on[t] || []).forEach(f => f(e)) });
 };
