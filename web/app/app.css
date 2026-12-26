@@ -714,8 +714,8 @@ nav.dock .bub{top:-2px;right:-11px}
  .thbtn svg{width:22px;height:22px}
  .btn.create{min-height:34px;margin-left:4px;padding:0 14px 0 10px;border-radius:17px;font-size:16px;gap:4px}
  .btn.create svg{width:18px;height:18px}
- .mobile-status{margin:0 0 14px;font-size:13px}
- .mobile-status button{min-height:30px}
+ .mobile-status{margin:0 0 6px;font-size:13px}
+ .mobile-status button{min-height:44px}
 }
 @media(max-width:600px){
  body{font-size:17px;line-height:1.35}
@@ -734,17 +734,22 @@ nav.dock .bub{top:-2px;right:-11px}
  .empty,.note{font-size:15px}
  .linkish{font-size:17px}
  .day-plan .linkish{font-size:15px}
- .people-filter{gap:6px}
+ .people-filter{gap:12px 6px}
+ .minis{row-gap:8px}
+ .cprev{gap:10px 8px}
+ .ptags{gap:10px 6px}
+ .late-link{min-height:32px}
  .people-filter button{min-height:32px;padding:0 12px;font-size:15px}
  .btn{font-size:17px}
  .btn.sm{font-size:15px}
  .capture input[type=text]{font-size:17px}
 }
 @media(max-width:350px){.people-filter button{padding:0 8px;font-size:14px}}
-/* Touch: at least 44pt to tap, however small the control looks. */
-@media(pointer:coarse){
- .people-filter button,.section-add,.linkish,.late-link,.mobile-status button,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn{position:relative}
- :is(.people-filter button,.section-add,.linkish,.late-link,.mobile-status button,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
- /* below 16px, iPhone zooms in on a field when it's tapped, and stays zoomed in */
- .filters select,.shopping-tools select{font-size:16px}
+/* Phones: at least 44pt to tap, however small the control looks. The rows above leave room,
+   so a hit area never reaches a neighbour. Not on tablets, where controls are bigger. */
+@media(pointer:coarse) and (max-width:600px){
+ .people-filter button,.section-add,.linkish,.late-link,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn{position:relative}
+ :is(.people-filter button,.section-add,.linkish,.late-link,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
 }
+/* below 16px, iPhone and iPad zoom in on a field when it's tapped, and stay zoomed in */
+@media(pointer:coarse){.filters select,.shopping-tools select{font-size:16px}}

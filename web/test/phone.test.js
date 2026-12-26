@@ -11,7 +11,7 @@ const css = file('app/app.css').toString();
 
 function app() {
  const a = load(['core.js', 'editor.js', 'views1.js', 'sheets.js', 'actions.js'],
-  ['viewToday', 'renderShell', 'shouldReload', 'serverBuild'], 'function render() {}');
+  ['viewToday', 'renderShell', 'reloadFor', 'serverBuild'], 'function render() {}');
  a.setHome({ name: 'Our home', people: [{ id: 'ana', name: 'Ana', c: 1 }, { id: 'sam', name: 'Sam', c: 2 }] });
  a.setMe('ana');
  return a;
@@ -51,7 +51,9 @@ test('the picture has a clear background, and nothing blends or inverts it', () 
 test('iPhone sizes: 17pt text, a 49pt tab bar over the home indicator, fields that don\'t zoom', () => {
  assert.match(css, /--dock:calc\(49px \+ max\(env\(safe-area-inset-bottom\),6px\)\)/);
  assert.match(css, /@media\(max-width:600px\)\{\n body\{font-size:17px/);
- assert.match(css, /inset:min\(0px,calc\(50% - 22px\)\)/);
+ // 44pt hit areas on phones only, with rows spaced so they don't reach a neighbour
+ assert.match(css, /@media\(pointer:coarse\) and \(max-width:600px\)\{[^@]*inset:min\(0px,calc\(50% - 22px\)\)/);
+ assert.match(css, /\.people-filter\{gap:12px 6px\}/);
  // iPhone zooms in on a field under 16px and stays zoomed in
  for (const m of css.matchAll(/([^{}]*(?:input|select|textarea)[^{}]*)\{([^}]*)\}/g)) {
   const size = /font-size:(\d+)px/.exec(m[2]);
@@ -59,16 +61,93 @@ test('iPhone sizes: 17pt text, a 49pt tab bar over the home indicator, fields th
  }
 });
 
-test('a page from an older release reloads once, and never over an open sheet', () => {
+// A page in the background with a newer release waiting: what reloadNow and leaving see.
+function leavingApp({ state = {}, writes = 0, search = '', storage = 'works' } = {}) {
+ const a = load(['core.js', 'editor.js', 'views1.js', 'sheets.js', 'actions.js'],
+  ['reloadFor', 'busy', 'serverBuild', 'reloadNow', 'leaving', 'pageState', 'triedBuilds',
+   '__set: (k, v) => { globalThis[k] = v; }', 'setWriting: n => { writing = n; }', 'setNew: v => { newBuild = v; }'],
+  'function render() {}');
+ const went = [], timers = [], kept = new Map();
+ const st = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+ const broken = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
+ const ed = { id: 'notes', _t: state.editing ? 1 : null };
+ a.__set('URL', URL); a.__set('URLSearchParams', URLSearchParams);
+ a.__set('sessionStorage', storage === 'works' ? st : broken); a.__set('localStorage', storage === 'works' ? st : broken);
+ a.__set('location', { href: 'https://vesta.example/' + search + '#today', search, hash: '#today', replace: u => went.push(u) });
+ a.__set('setTimeout', f => { timers.push(f); return 0; });
+ a.__set('document', {
+  hidden: true, activeElement: state.typing ? { tagName: 'INPUT' } : { tagName: 'BODY' },
+  querySelector: sel => (state.sheet && sel.includes('#sheet.on')) || (state.toast && sel === '#toast.show') ? {} : null,
+  querySelectorAll: sel => sel === '.ed' ? [ed] : sel === '.capture input' ? [{ value: state.capture || '' }] : [],
+  addEventListener() {},
+ });
+ a.setWriting(writes); a.setNew('2.8.0');
+ return Object.assign(a, { went, timers, kept, ed });
+}
+
+test('a newer release is reloaded for once, and two servers in turn can\'t bounce the page', () => {
  const a = app();
  assert.equal(a.serverBuild('<meta name="vesta-build" content="2.8.0">'), '2.8.0');
  assert.equal(a.serverBuild('<title>Vesta</title>'), '');
- assert.equal(a.shouldReload('2.7.0', '2.8.0', false, null), true);
- assert.equal(a.shouldReload(null, '2.8.0', false, null), true); // a page from before the stamp
- assert.equal(a.shouldReload('2.8.0', '2.8.0', false, null), false);
- assert.equal(a.shouldReload('', '', false, null), false); // not a release build
- assert.equal(a.shouldReload('2.7.0', '2.8.0', true, null), false);
- assert.equal(a.shouldReload('2.7.0', '2.8.0', false, '2.8.0'), false); // tried already
+ assert.equal(a.reloadFor('2.7.0', '2.8.0', []), true);
+ assert.equal(a.reloadFor(null, '2.8.0', []), true); // a page from before the stamp
+ assert.equal(a.reloadFor('2.8.0', '2.8.0', []), false);
+ assert.equal(a.reloadFor('', '', []), false); // not a release build
+ assert.equal(a.reloadFor('2.7.0', '2.8.0', ['2.8.0']), false); // tried already
+ assert.equal(a.reloadFor('2.8.0', '2.7.0', ['2.7.0', '2.8.0']), false); // back to one tried before
+});
+
+test('in the background, with nothing to lose, the page reloads and remembers the release', () => {
+ const a = leavingApp();
+ assert.equal(a.reloadNow(), true);
+ assert.deepEqual(a.went, ['/?r=2.8.0#today']);
+ assert.equal(a.kept.get('vesta.reloadedFor'), '2.8.0');
+});
+
+for (const [name, state] of [['a sheet is open', { sheet: true }], ['the undo toast shows', { toast: true }],
+ ['a field has the focus', { typing: true }], ['quick add has text in it', { capture: 'Dentist Tue' }]]) {
+ test(`no reload while ${name}: it waits for the next time in the background`, () => {
+  const a = leavingApp({ state });
+  assert.equal(a.busy(a.pageState()), true);
+  a.leaving();
+  a.timers.forEach(f => f());
+  assert.deepEqual(a.went, []);
+ });
+}
+
+test('no reload while a save is still going', () => {
+ const a = leavingApp({ writes: 1 });
+ a.leaving();
+ assert.equal(a.timers.length, 1); // looks again in a moment
+ a.timers[0]();
+ assert.deepEqual(a.went, []);
+ a.setWriting(0);
+ a.timers[0]();
+ assert.deepEqual(a.went, ['/?r=2.8.0#today']);
+});
+
+test('an editor\'s pending save is made before leaving, and the reload waits for it', () => {
+ const a = leavingApp({ state: { editing: true } });
+ const saved = [];
+ a.__set('edFlush', ed => { saved.push(ed.id); ed._t = null; a.setWriting(1); });
+ a.leaving();
+ assert.deepEqual(saved, ['notes']);
+ a.timers.forEach(f => f());
+ assert.deepEqual(a.went, []);
+});
+
+test('a page in front never reloads', () => {
+ const a = leavingApp();
+ a.__set('document', { hidden: false, querySelector: () => null, querySelectorAll: () => [], activeElement: null });
+ assert.equal(a.reloadNow(), false);
+});
+
+test('when storage fails, the address remembers the release, so the page can\'t reload again and again', () => {
+ const a = leavingApp({ storage: 'broken' });
+ assert.equal(a.reloadNow(), true);
+ const again = leavingApp({ storage: 'broken', search: '?r=2.8.0' });
+ assert.equal(again.triedBuilds().join(' '), '2.8.0');
+ assert.equal(again.reloadFor('2.7.0', '2.8.0', again.triedBuilds()), false);
 });
 
 test('the image build stamps the release into the page and its stylesheet', () => {

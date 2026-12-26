@@ -81,7 +81,8 @@ const LOGS = new Map();
 let DB = null, ASSETS = null, mode = 'connecting', loaded = false, homeLoaded = false, stale = false, loadTimer = null, readOnly = false;
 const LKEY = 'vesta.local';
 const queues = new Map();
-function enqueue(path, fn) { const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); queues.set(path, next.catch(() => {})); return next; }
+let writing = 0; // writes not finished yet: a reload would lose them
+function enqueue(path, fn) { writing++; const prev = queues.get(path) || Promise.resolve(); const next = prev.then(fn, fn); const done = () => { writing--; }; next.then(done, done); queues.set(path, next.catch(() => {})); return next; }
 function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ home: HOME, items: [...R.values()], logs: [...LOGS.values()] })); } catch (e) {} }
 function loadLocal() { try { const j = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (j) { if (j.home) { HOME = j.home; homeSaved = true; } (j.items || []).forEach(r => R.set(r.id, r)); (j.logs || []).forEach(l => LOGS.set(l.id, l)); } } catch (e) {} }
 function writeErr(e) {
@@ -528,24 +529,55 @@ const themeBtn = () => `<button type="button" class="thbtn" data-act="theme-cycl
 /* ================= a page from an older release ================= */
 // A Home Screen app can keep its page for days, or start from an old copy of it, while this
 // code loads fresh: a new release then runs inside the last one's page and styles. The release
-// is stamped into index.html when the image is built (Dockerfile); when the server's page has
-// another, reload, once per release, and never over an open sheet.
+// is stamped into index.html when the image is built (Dockerfile). Coming to the front, the app
+// asks the server for its page; if it has a newer release, the app reloads the next time it
+// goes to the background, once it has saved, and only if nothing would be lost.
 const pageBuild = () => { const m = document.querySelector?.('meta[name="vesta-build"]'); return m ? m.getAttribute('content') : null; };
 function serverBuild(html) { return (/<meta name="vesta-build" content="([^"]*)">/.exec(html) || [])[1] || ''; }
-function shouldReload(page, server, open, tried) { return !!server && server !== page && !open && tried !== server; }
-let buildAt = 0;
+// tried: releases this device already reloaded for, so two servers in turn can't bounce it.
+function reloadFor(page, server, tried) { return !!server && server !== page && !tried.includes(server); }
+function busy(s) { return !!(s.sheet || s.toast || s.typing || s.unsaved || s.writes > 0); }
+const TRIED = 'vesta.reloadedFor', stores = [() => sessionStorage, () => localStorage];
+function triedBuilds() {
+ const out = new Set();
+ for (const st of stores) { try { (st().getItem(TRIED) || '').split(' ').forEach(v => v && out.add(v)); } catch (e) {} }
+ // The address keeps it too, for when storage can't (?r= on the reloaded page).
+ try { const r = new URLSearchParams(location.search).get('r'); if (r) out.add(r); } catch (e) {}
+ return [...out];
+}
+function pageState() {
+ const q = sel => document.querySelector(sel), all = sel => [...document.querySelectorAll(sel)], ae = document.activeElement;
+ return {
+  sheet: !!q('#sheet.on,#picker.on'), toast: !!q('#toast.show'),
+  typing: !!(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)),
+  unsaved: all('.ed').some(ed => ed._t) || all('.capture input').some(i => i.value.trim()),
+  writes: writing,
+ };
+}
+let newBuild = '', buildAt = 0;
 function checkBuild() {
  if (typeof fetch !== 'function' || !document.querySelector || document.hidden || Date.now() - buildAt < 60e3) return;
  buildAt = Date.now();
  fetch('/', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(html => {
-  const now = serverBuild(html), open = !!document.querySelector('#sheet.on,#picker.on');
-  let tried = null; try { tried = sessionStorage.getItem('vesta.reloadedFor'); } catch (e) {}
-  if (!shouldReload(pageBuild(), now, open, tried)) return;
-  try { sessionStorage.setItem('vesta.reloadedFor', now); } catch (e) {}
-  location.reload();
+  const now = serverBuild(html);
+  newBuild = reloadFor(pageBuild(), now, triedBuilds()) ? now : '';
  }).catch(() => {});
 }
-document.addEventListener('visibilitychange', checkBuild);
+function reloadNow() {
+ if (!newBuild || !document.hidden || busy(pageState())) return false;
+ const v = newBuild, list = [...triedBuilds().filter(x => x !== v), v].slice(-5).join(' ');
+ for (const st of stores) { try { st().setItem(TRIED, list); } catch (e) {} }
+ const u = new URL(location.href); u.searchParams.set('r', v);
+ location.replace(u.pathname + u.search + u.hash);
+ return true;
+}
+function leaving() {
+ if (!newBuild) return;
+ if (typeof edFlush === 'function') document.querySelectorAll('.ed').forEach(edFlush);
+ // A save just started waits a moment; if it's still going, the next time in the background.
+ if (writing) setTimeout(reloadNow, 1500); else reloadNow();
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? leaving() : checkBuild()));
 setTimeout(checkBuild, 2000);
 /* ================= toast ================= */
 let tT, undoFn = null;
