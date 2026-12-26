@@ -255,9 +255,14 @@ document.addEventListener('input', e => {
  }
  edChanged(ed);
 });
-// Dropped text goes in as plain text where it was dropped, as a paste does, never as markup.
+// Dropped text goes in as plain text where it was dropped, as a paste does, never as markup. Text
+// dragged within the same note is the browser's to move, since it is that note's own.
+let dragFrom = null;
+document.addEventListener('dragstart', e => { const t = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target; dragFrom = t && t.closest ? t.closest('.ed') : null; });
+document.addEventListener('dragend', () => { dragFrom = null; });
 document.addEventListener('drop', e => {
  const ed = e.target.closest && e.target.closest('.ed'); if (!ed || !e.dataTransfer) return;
+ if (dragFrom === ed) { dragFrom = null; setTimeout(() => edChanged(ed), 0); return; }
  e.preventDefault();
  const t = e.dataTransfer.getData('text/plain'); if (!t) return;
  const p = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : document.caretPositionFromPoint ? (pos => { if (!pos) return null; const r = document.createRange(); r.setStart(pos.offsetNode, pos.offset); return r; })(document.caretPositionFromPoint(e.clientX, e.clientY)) : null;

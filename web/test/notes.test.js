@@ -346,3 +346,18 @@ test('Escape leaves the note’s text, except in a sheet, where it still closes 
  assert.equal(press(false), true);
  assert.equal(press(true), false);
 });
+
+test('Text dropped from elsewhere goes in as plain text; a drag within the same note is left to the browser', () => {
+ const a = app();
+ let blocked = 0;
+ const ed = { closest: () => null }, inEd = { closest: sel => (sel === '.ed' ? ed : null) };
+ const drop = () => a.fire('drop', { target: inEd, dataTransfer: { getData: () => '' }, preventDefault() { blocked++; } });
+ drop();
+ assert.equal(blocked, 1, 'from elsewhere: handled here');
+ a.fire('dragstart', { target: inEd });
+ drop();
+ assert.equal(blocked, 1, 'from the same note: the browser moves it');
+ a.fire('dragend', {});
+ drop();
+ assert.equal(blocked, 2);
+});
