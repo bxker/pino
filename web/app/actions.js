@@ -286,7 +286,6 @@ document.addEventListener('input', e => {
  const t = e.target;
  if (t.id && t.id.startsWith('cap-')) capPreview(t);
  else if (t.id === 'pickq') drawPicker();
- else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; render(); }
  else if (t.name === 'progress' && $('pout')) $('pout').textContent = t.value + '%';
  else if ((t.name === 'due' || t.name === 'waitUntil' || t.name === 'waitOn') && $('wait-warn') && t.form) { const f = t.form, w = f.waitOn && f.waitOn.value.trim() ? waitWarn(f.due.value, f.waitUntil.value) : ''; $('wait-warn').textContent = w; $('wait-warn').hidden = !w; }
 });
