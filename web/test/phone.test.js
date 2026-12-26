@@ -54,6 +54,7 @@ test('iPhone sizes: 17pt text, a 49pt tab bar over the home indicator, fields th
  // 44pt hit areas on phones only, with rows spaced so they don't reach a neighbour
  assert.match(css, /@media\(pointer:coarse\) and \(max-width:600px\)\{[^@]*inset:min\(0px,calc\(50% - 22px\)\)/);
  assert.match(css, /\.people-filter\{gap:12px 6px\}/);
+ assert.match(css, /@media\(pointer:coarse\) and \(max-width:600px\)\{[^@]*\.minis\{row-gap:14px\}\s*\.card>\.minis\{margin-top:7px\}/);
  // iPhone zooms in on a field under 16px and stays zoomed in
  for (const m of css.matchAll(/([^{}]*(?:input|select|textarea)[^{}]*)\{([^}]*)\}/g)) {
   const size = /font-size:(\d+)px/.exec(m[2]);
@@ -63,22 +64,25 @@ test('iPhone sizes: 17pt text, a 49pt tab bar over the home indicator, fields th
 
 // A page in the background with a newer release waiting: what reloadNow and leaving see.
 function leavingApp({ state = {}, writes = 0, search = '', storage = 'works' } = {}) {
+ // The address the page opened at, and what it changes it to.
+ const start = `function render() {}
+globalThis.location = { href: 'https://vesta.example/${search}#today', search: '${search}', hash: '#today' };
+globalThis.history = { state: null, replaceState: (s, t, u) => { globalThis.addressNow = u; } };`;
  const a = load(['core.js', 'editor.js', 'views1.js', 'sheets.js', 'actions.js'],
   ['reloadFor', 'busy', 'serverBuild', 'reloadNow', 'leaving', 'pageState', 'triedBuilds',
-   '__set: (k, v) => { globalThis[k] = v; }', 'setWriting: n => { writing = n; }', 'setNew: v => { newBuild = v; }'],
-  'function render() {}');
+   '__set: (k, v) => { globalThis[k] = v; }', '__get: k => globalThis[k]', 'setWriting: n => { writing = n; }', 'setNew: v => { newBuild = v; }'],
+  start);
  const went = [], timers = [], kept = new Map();
  const st = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
  const broken = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
  const ed = { id: 'notes', _t: state.editing ? 1 : null };
- a.__set('URL', URL); a.__set('URLSearchParams', URLSearchParams);
  a.__set('sessionStorage', storage === 'works' ? st : broken); a.__set('localStorage', storage === 'works' ? st : broken);
- a.__set('location', { href: 'https://vesta.example/' + search + '#today', search, hash: '#today', replace: u => went.push(u) });
+ a.__set('location', { href: 'https://vesta.example/#today', search: '', hash: '#today', replace: u => went.push(u) });
  a.__set('setTimeout', f => { timers.push(f); return 0; });
  a.__set('document', {
   hidden: true, activeElement: state.typing ? { tagName: 'INPUT' } : { tagName: 'BODY' },
   querySelector: sel => (state.sheet && sel.includes('#sheet.on')) || (state.toast && sel === '#toast.show') ? {} : null,
-  querySelectorAll: sel => sel === '.ed' ? [ed] : sel === '.capture input' ? [{ value: state.capture || '' }] : [],
+  querySelectorAll: sel => sel === '.ed' ? [ed] : sel.includes('#app input[type=text]') ? (state.fields || []) : [],
   addEventListener() {},
  });
  a.setWriting(writes); a.setNew('2.8.0');
@@ -105,7 +109,9 @@ test('in the background, with nothing to lose, the page reloads and remembers th
 });
 
 for (const [name, state] of [['a sheet is open', { sheet: true }], ['the undo toast shows', { toast: true }],
- ['a field has the focus', { typing: true }], ['quick add has text in it', { capture: 'Dentist Tue' }]]) {
+ ['a field has the focus', { typing: true }], ['quick add has text in it', { fields: [{ value: 'Dentist Tue', defaultValue: '' }] }],
+ ['New task has text, left by tapping elsewhere', { fields: [{ value: '', defaultValue: '' }, { value: 'Call the plu', defaultValue: '' }] }],
+ ['a note\'s title was changed and not saved', { fields: [{ value: 'Garden plans 2027', defaultValue: 'Garden plans' }] }]]) {
  test(`no reload while ${name}: it waits for the next time in the background`, () => {
   const a = leavingApp({ state });
   assert.equal(a.busy(a.pageState()), true);
@@ -136,6 +142,13 @@ test('an editor\'s pending save is made before leaving, and the reload waits for
  assert.deepEqual(a.went, []);
 });
 
+test('fields as they were drawn don\'t hold the reload back', () => {
+ const a = leavingApp({ state: { fields: [{ value: '', defaultValue: '' }, { value: 'Garden plans', defaultValue: 'Garden plans' }] } });
+ assert.equal(a.busy(a.pageState()), false);
+ a.leaving();
+ assert.deepEqual(a.went, ['/?r=2.8.0#today']);
+});
+
 test('a page in front never reloads', () => {
  const a = leavingApp();
  a.__set('document', { hidden: false, querySelector: () => null, querySelectorAll: () => [], activeElement: null });
@@ -147,6 +160,7 @@ test('when storage fails, the address remembers the release, so the page can\'t 
  assert.equal(a.reloadNow(), true);
  const again = leavingApp({ storage: 'broken', search: '?r=2.8.0' });
  assert.equal(again.triedBuilds().join(' '), '2.8.0');
+ assert.equal(again.__get('addressNow'), '/#today'); // ?r= is read, then taken out of the address
  assert.equal(again.reloadFor('2.7.0', '2.8.0', again.triedBuilds()), false);
 });
 

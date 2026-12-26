@@ -735,7 +735,6 @@ nav.dock .bub{top:-2px;right:-11px}
  .linkish{font-size:17px}
  .day-plan .linkish{font-size:15px}
  .people-filter{gap:12px 6px}
- .minis{row-gap:8px}
  .cprev{gap:10px 8px}
  .ptags{gap:10px 6px}
  .late-link{min-height:32px}
@@ -748,6 +747,9 @@ nav.dock .bub{top:-2px;right:-11px}
 /* Phones: at least 44pt to tap, however small the control looks. The rows above leave room,
    so a hit area never reaches a neighbour. Not on tablets, where controls are bigger. */
 @media(pointer:coarse) and (max-width:600px){
+ /* a small button's hit area reaches 7px past it: rows of them, and the card above, keep clear */
+ .minis{row-gap:14px}
+ .card>.minis{margin-top:7px}
  .people-filter button,.section-add,.linkish,.late-link,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn{position:relative}
  :is(.people-filter button,.section-add,.linkish,.late-link,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
 }

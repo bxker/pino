@@ -538,11 +538,18 @@ function serverBuild(html) { return (/<meta name="vesta-build" content="([^"]*)"
 function reloadFor(page, server, tried) { return !!server && server !== page && !tried.includes(server); }
 function busy(s) { return !!(s.sheet || s.toast || s.typing || s.unsaved || s.writes > 0); }
 const TRIED = 'vesta.reloadedFor', stores = [() => sessionStorage, () => localStorage];
+const FIELDS = ['#app input:not([type])', ...['text', 'search', 'email', 'url', 'tel', 'number'].map(t => `#app input[type=${t}]`), '#app textarea'].join(',');
+// The reloaded page's address says which release it came for (?r=), for when storage can't.
+// Read it once, then take it out of the address.
+let triedHere = '';
+try {
+ const u = new URL(location.href); triedHere = u.searchParams.get('r') || '';
+ if (triedHere) { u.searchParams.delete('r'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+} catch (e) {}
 function triedBuilds() {
  const out = new Set();
  for (const st of stores) { try { (st().getItem(TRIED) || '').split(' ').forEach(v => v && out.add(v)); } catch (e) {} }
- // The address keeps it too, for when storage can't (?r= on the reloaded page).
- try { const r = new URLSearchParams(location.search).get('r'); if (r) out.add(r); } catch (e) {}
+ if (triedHere) out.add(triedHere);
  return [...out];
 }
 function pageState() {
@@ -550,7 +557,8 @@ function pageState() {
  return {
   sheet: !!q('#sheet.on,#picker.on'), toast: !!q('#toast.show'),
   typing: !!(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)),
-  unsaved: all('.ed').some(ed => ed._t) || all('.capture input').some(i => i.value.trim()),
+  // an editor waiting to save, or text typed into a field and not saved yet, focused or not
+  unsaved: all('.ed').some(ed => ed._t) || all(FIELDS).some(i => i.value !== i.defaultValue),
   writes: writing,
  };
 }
