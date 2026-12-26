@@ -525,6 +525,28 @@ function setTheme(t) {
 const THEME_ICON = { light: 'today', dark: 'M15 3a9 9 0 1 0 6 12a7 7 0 1 1-6-12z', auto: 'M12 3a9 9 0 1 1 0 18z M12 3a9 9 0 1 0 0 18' };
 const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 const themeBtn = () => `<button type="button" class="thbtn" data-act="theme-cycle" aria-label="Theme: ${THEME_LABEL[THEME]}. Switch theme">${icon(THEME_ICON[THEME])}${THEME_LABEL[THEME]}</button>`;
+/* ================= a page from an older release ================= */
+// A Home Screen app can keep its page for days, or start from an old copy of it, while this
+// code loads fresh: a new release then runs inside the last one's page and styles. The release
+// is stamped into index.html when the image is built (Dockerfile); when the server's page has
+// another, reload, once per release, and never over an open sheet.
+const pageBuild = () => { const m = document.querySelector?.('meta[name="vesta-build"]'); return m ? m.getAttribute('content') : null; };
+function serverBuild(html) { return (/<meta name="vesta-build" content="([^"]*)">/.exec(html) || [])[1] || ''; }
+function shouldReload(page, server, open, tried) { return !!server && server !== page && !open && tried !== server; }
+let buildAt = 0;
+function checkBuild() {
+ if (typeof fetch !== 'function' || !document.querySelector || document.hidden || Date.now() - buildAt < 60e3) return;
+ buildAt = Date.now();
+ fetch('/', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(html => {
+  const now = serverBuild(html), open = !!document.querySelector('#sheet.on,#picker.on');
+  let tried = null; try { tried = sessionStorage.getItem('vesta.reloadedFor'); } catch (e) {}
+  if (!shouldReload(pageBuild(), now, open, tried)) return;
+  try { sessionStorage.setItem('vesta.reloadedFor', now); } catch (e) {}
+  location.reload();
+ }).catch(() => {});
+}
+document.addEventListener('visibilitychange', checkBuild);
+setTimeout(checkBuild, 2000);
 /* ================= toast ================= */
 let tT, undoFn = null;
 function toast(msg, undo) { $('toast-text').textContent = msg; undoFn = undo || null; $('toast-undo').style.display = undo ? '' : 'none'; $('toast').classList.add('show'); clearTimeout(tT); tT = setTimeout(() => $('toast').classList.remove('show'), 5000); }

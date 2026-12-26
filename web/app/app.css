@@ -14,7 +14,8 @@
  --brandbg:light-dark(#e2eee4,#284434);
  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
  --serif:Georgia,"Times New Roman",serif;
- --dock:calc(72px + env(safe-area-inset-bottom));
+ --dock:calc(49px + max(env(safe-area-inset-bottom),6px));
+ --star:light-dark(#c98a2e,#e9b872);
 }
 :root[data-vesta-theme=light]{color-scheme:light}
 :root[data-vesta-theme=dark]{color-scheme:dark}
@@ -25,7 +26,8 @@
 .p4{--pc:light-dark(#6b86d1,#9bafff);--pbg:light-dark(#e8edfa,#283458);--pon:light-dark(#455f9d,#dce3ff)}
 .pn{--pc:var(--ink2);--pbg:var(--surf);--pon:var(--ink)}
 *{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+img{max-width:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--font);overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -39,7 +41,8 @@ aside.side{display:none}
 main{padding:calc(12px + env(safe-area-inset-top)) clamp(16px,4vw,32px) calc(var(--dock) + 24px);max-width:48rem;margin:0 auto;width:100%}
 .ws,.thbtn,.tsearch,.mobile-status button{display:inline-flex;align-items:center;border:0;background:none;padding:0}
 .ws{gap:10px;font:600 29px/1 var(--serif);letter-spacing:-.04em;color:var(--brand)}
-.ws img{border-radius:10px}
+.ws .mark{width:31px;height:34px;flex:none;color:var(--brand)}
+.mark .st{fill:var(--star)}
 .thbtn,.tsearch{font-size:0;width:38px;height:38px;justify-content:center;color:var(--ink2);border-radius:10px}
 .thbtn svg{width:19px;height:19px}
 .top,.mast,.mobile-status{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -182,7 +185,7 @@ ul.cards{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-
 .overdue{scroll-margin-top:20px}
 .date svg{color:light-dark(#c98426,#ebbd73);stroke-width:2}
 .welcome h1{font-size:clamp(32px,3.35vw,48px);margin-top:7px;color:light-dark(#203c2d,var(--ink));overflow-wrap:anywhere}
-.landscape{grid-column:2;grid-row:1 / span 2;align-self:stretch;justify-self:end;width:100%;max-width:620px;height:100%;min-height:112px;max-height:140px;object-fit:cover;object-position:50% 55%;mix-blend-mode:multiply;pointer-events:none}
+.landscape{grid-column:2;grid-row:1 / span 2;align-self:stretch;justify-self:end;width:100%;max-width:620px;height:100%;min-height:112px;max-height:140px;object-fit:contain;object-position:100% 50%;pointer-events:none}
 .welcome .people-filter{align-self:start}
 .day-plan{display:grid;gap:28px;align-items:start}
 .overview,.agenda{display:grid;align-items:start;gap:19px}
@@ -225,7 +228,7 @@ ul.cards{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-
 }
 @media(max-width:660px){
  .welcome{grid-template-columns:1fr;gap:0;margin-bottom:18px}
- .landscape{display:none}
+ .landscape{grid-column:1;grid-row:auto;justify-self:stretch;width:100%;height:56px;min-height:0;max-height:56px;object-position:50% 50%;margin:12px 0 2px}
  .greeting{max-width:none}
  .date{font-size:13px}
  .agenda,.overview{gap:16px}
@@ -590,7 +593,7 @@ body.signin .dock,body.signin .side{display:none!important}
 body.signin .shell{grid-template-columns:minmax(0,1fr)}
 body.signin main{padding-bottom:32px}
 .gate{max-width:26rem;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 0 40px}
-.gate:before{content:"";display:block;aspect-ratio:5;background:url(cottage.png) center 54% / cover;mix-blend-mode:multiply;margin-bottom:18px}
+.gate:before{content:"";display:block;aspect-ratio:5;background:url(cottage.png) center / contain no-repeat;margin-bottom:18px}
 .gate img{float:left;width:40px;height:40px;border-radius:11px;margin-right:12px}
 .gate h1{min-height:42px;margin-bottom:16px;font-size:34px}
 .gate .linkish{display:block;margin-top:14px}
@@ -622,12 +625,11 @@ body.signin main{padding-bottom:32px}
 @media(max-width:600px){
  .people-filter{gap:4px}
  .people-filter button{font-size:13px;padding:0 9px;gap:4px;min-height:38px}
- .ws img{width:29px;height:29px}
- .ws{font-size:25px}
  h1{font-size:32px}
 }
-@media(prefers-color-scheme:dark){:root:not([data-vesta-theme]) .landscape,:root:not([data-vesta-theme]) .gate:before{filter:invert(1) hue-rotate(180deg) brightness(.85);mix-blend-mode:screen}}
-:root[data-vesta-theme=dark] .landscape,:root[data-vesta-theme=dark] .gate:before{filter:invert(1) hue-rotate(180deg) brightness(.85);mix-blend-mode:screen}
+/* the picture has no background of its own; in the dark it's only toned down */
+@media(prefers-color-scheme:dark){:root:not([data-vesta-theme]) .landscape,:root:not([data-vesta-theme]) .gate:before{filter:brightness(.86) saturate(.9)}}
+:root[data-vesta-theme=dark] .landscape,:root[data-vesta-theme=dark] .gate:before{filter:brightness(.86) saturate(.9)}
 
 ::placeholder{color:var(--ink2);opacity:1}
 .section-add:focus-visible,.sl:focus-visible{outline-offset:-2px}
@@ -692,4 +694,57 @@ body.signin main{padding-bottom:32px}
  .shopping-tools .btn,.shopping-tools select{margin:0}
  .dhead .chips{gap:8px}
  .dhead select{color:var(--ink);max-width:100%}
+}
+
+/* iPhone sizes, after Apple's guidelines: 17pt body text, a 49pt tab bar over the home
+   indicator, 44pt touch targets. The tab bar and the phone header show below 860px. */
+nav.dock{padding:4px 2px max(env(safe-area-inset-bottom),6px);background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px)}
+nav.dock button{gap:2px;min-height:45px;justify-content:center;font-size:10px;font-weight:500;letter-spacing:.01em}
+nav.dock .pill{width:auto;height:27px;border-radius:0}
+nav.dock svg{width:25px;height:25px}
+nav.dock button[aria-current=page]{font-weight:600}
+nav.dock button[aria-current=page] .pill{background:none}
+nav.dock .bub{top:-2px;right:-11px}
+@media(max-width:859px){
+ .top{min-height:44px}
+ .top .r{gap:0}
+ .ws{min-height:44px;gap:7px;font-size:23px;letter-spacing:-.03em}
+ .ws .mark{width:24px;height:27px}
+ .tsearch,.thbtn{width:44px;height:44px}
+ .thbtn svg{width:22px;height:22px}
+ .btn.create{min-height:34px;margin-left:4px;padding:0 14px 0 10px;border-radius:17px;font-size:16px;gap:4px}
+ .btn.create svg{width:18px;height:18px}
+ .mobile-status{margin:0 0 14px;font-size:13px}
+ .mobile-status button{min-height:30px}
+}
+@media(max-width:600px){
+ body{font-size:17px;line-height:1.35}
+ h1{font-size:30px;line-height:1.12}
+ .welcome h1{font-size:28px;margin-top:4px}
+ .lede{font-size:16px}
+ h2,.agenda h2,.overview h2{font-size:20px;font-weight:650}
+ .date{font-size:15px}
+ .ttl,.item .ttl{font-size:17px;font-weight:500}
+ .sub{font-size:14px}
+ .time{width:64px;font-size:15px}
+ .time small{font-size:13px}
+ .summary{font-size:17px}
+ .summary-copy small{font-size:13px}
+ .summary .value{font-size:15px}
+ .empty,.note{font-size:15px}
+ .linkish{font-size:17px}
+ .day-plan .linkish{font-size:15px}
+ .people-filter{gap:6px}
+ .people-filter button{min-height:32px;padding:0 12px;font-size:15px}
+ .btn{font-size:17px}
+ .btn.sm{font-size:15px}
+ .capture input[type=text]{font-size:17px}
+}
+@media(max-width:350px){.people-filter button{padding:0 8px;font-size:14px}}
+/* Touch: at least 44pt to tap, however small the control looks. */
+@media(pointer:coarse){
+ .people-filter button,.section-add,.linkish,.late-link,.mobile-status button,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn{position:relative}
+ :is(.people-filter button,.section-add,.linkish,.late-link,.mobile-status button,.btn:not(.filebtn),.mini,.cprev button,.tagc,.again button,.seg button,.submit-capture,.chip,.round,.lbtn)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
+ /* below 16px, iPhone zooms in on a field when it's tapped, and stays zoomed in */
+ .filters select,.shopping-tools select{font-size:16px}
 }

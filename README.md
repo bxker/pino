@@ -127,7 +127,8 @@ Vesta was called Pino before 2.0. To update:
 
 Versions follow [semantic versioning](https://semver.org), worked out from the commits merged to
 `main` since the last release. Each release is a `v<version>` tag, a GitHub release and the image
-`ghcr.io/bxker/vesta:<version>`.
+`ghcr.io/bxker/vesta:<version>`. The image build writes the version into the app's page and its
+stylesheet's address, so a Home Screen app still showing an older release reloads once it's updated.
 
 | Commit or pull request title | Release |
 | --- | --- |
